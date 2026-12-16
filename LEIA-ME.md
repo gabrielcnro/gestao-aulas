@@ -27,6 +27,7 @@ Arquivos: `aluno.html`, `gestor.html`, `common.js`, `config.js`, `style.css`, `s
 
 ## Segurança, cookies e LGPD
 - **Dados da escola:** preencha o bloco `ESCOLA` no `config.js` (nome, CNPJ ou CPF, cidade/UF e e-mail de privacidade). Esses dados aparecem na Política de Privacidade e nos Termos de Uso. Enquanto estiverem vazios, os documentos mostram "[a preencher]".
+- **Atualizações:** depois de mudar `common.js`, `config.js` ou `style.css`, aumente o número `?v=` nas linhas de cima dos arquivos .html, para o navegador não misturar versão antiga com nova.
 - **Documentos:** `privacidade.html` (Política de Privacidade) e `termos.html` (Termos de Uso). Quando mudar um deles, aumente `TERMOS_VERSAO` em `common.js` para todos aceitarem de novo.
 - **Aceite:** no cadastro e no primeiro acesso, o aluno precisa aceitar os Termos e a Política. A data e a versão aceitas ficam registradas.
 - **Cookies:** o app não usa cookies de rastreamento nem de publicidade. Ele guarda só o login no navegador (armazenamento local), o que é necessário para funcionar. Um aviso explica isso no primeiro acesso.
