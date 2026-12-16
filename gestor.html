@@ -1,0 +1,179 @@
+<!DOCTYPE html><html lang="pt-BR"><head><title>Gestão de Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap"><link rel="stylesheet" href="style.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script><script src="config.js"></script><script src="common.js"></script></head>
+<body><div id="app"></div><div id="m"></div><div id="toast" hidden></div>
+<script>
+let P,tab='grade',ref=new Date(),classes=[],occ=[],alunos=[],mats=[],creds=[],habs=[],aj={prazo_horas:2,credito_dias:30},pays=[],avisos=[],busca='';
+let modal=null;   // {k:'aula',c,d} | {k:'aluno',id,aval:false} | {k:'convite',nome,email,tel}
+const ws=()=>add(ref,-ref.getDay());
+const nvSel=(name,v,attr='')=>`<select name="${name}" ${attr}>${NIVEIS.map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
+const turmaNome=c=>`${DIAS[c.dia]} ${hm(c.ini)} – ${c.nome} (nível ${c.nivel})`;
+const credsDe=id=>creds.filter(c=>c.user_id===id&&c.disponivel);
+
+async function load(){
+ const r=await Promise.all([
+  sb.from('classes').select('*').order('ini'),
+  sb.rpc('ocupacao',{p_from:iso(ws()),p_to:iso(add(ws(),6))}),
+  sb.from('profiles').select('*').eq('role','aluno').order('nome'),
+  sb.from('avisos').select('*').order('created_at',{ascending:false}),
+  sb.from('matriculas').select('*'),
+  sb.rpc('creditos_v'),
+  sb.from('habilidades').select('*').order('ordem'),
+  sb.from('ajustes').select('*').eq('id',1).maybeSingle()]);
+ const err=r.find(x=>x.error);if(err)toast(err.error.message);
+ let a;[classes,occ,alunos,avisos,mats,creds,habs,a]=r.map(x=>x.data||[]);if(a&&a.id)aj=a;
+ if(tab==='fin'){const{data}=await sb.from('payments').select('*,profiles(nome)').eq('ref_mes',mes+'-01');pays=data||[]}
+ draw();if(modal)openModal();
+}
+let mes=iso(new Date()).slice(0,7);
+
+// ---------- Grade ----------
+function grade(){
+ let h=`<div class="row"><h2>${br(iso(ws()))} – ${br(iso(add(ws(),6)))}</h2><span class="sp"></span><button class="g" data-n="-7">‹</button><button class="g" data-n="0">Hoje</button><button class="g" data-n="7">›</button></div><div class="wk">`;
+ for(let i=0;i<7;i++){
+  const dt=add(ws(),i),d=iso(dt);
+  h+=`<div><h3 class="${d===iso(new Date())?'td':''}">${DS[i]} ${dt.getDate()}</h3>`+classes.filter(c=>c.dia===i&&c.ativa).map(c=>{const o=occ.find(x=>x.class_id===c.id&&x.aula_date===d)||{confirmados:0,espera:0};
+   return `<button class="cl ${o.cancelada?'cx':o.confirmados>=c.cap?'full':o.confirmados>=c.cap-1?'mid':''}" data-o="${c.id}|${d}"><b>${hm(c.ini)} – ${hm(c.fim)}</b> <span class="nv">${c.nivel}</span><br>${esc(c.nome)}<br><span class="mu">${o.cancelada?'cancelada':`${o.confirmados}/${c.cap}${o.espera?', '+o.espera+' na espera':''}`}</span></button>`}).join('')+'</div>';
+ }
+ return h+`</div><details style="margin-top:20px"><summary class="g" style="display:inline-block">+ Nova turma</summary><form id="fc" class="row"><input name="nome" placeholder="Nome (ex.: Iniciante)" required><select name="nivel" aria-label="Nível">${NIVEIS.map(n=>`<option ${n==='D'?'selected':''} value="${n}">Nível ${n}</option>`).join('')}</select><input name="instrutor" placeholder="Professor"><input name="quadra" placeholder="Quadra"><input type="time" name="ini" required aria-label="Início"><input type="time" name="fim" required aria-label="Fim"><label class="chk">Vagas <input type="number" name="cap" value="6" min="1" style="width:70px"></label><select name="dias" multiple size="7" aria-label="Dias da semana">${DIAS.map((d,i)=>`<option value="${i}">${d}</option>`).join('')}</select><button class="b">Criar</button><small style="width:100%">Segure Ctrl (ou Cmd) para escolher mais de um dia.</small></form></details>`;
+}
+
+async function aulaModal(){
+ const{c,d}=modal,cl=classes.find(x=>x.id===c);if(!cl){modal=null;return}
+ const o=occ.find(x=>x.class_id===c&&x.aula_date===d)||{};
+ const{data,error}=await sb.rpc('chamada',{p_class:c,p_date:d});if(error)toast(error.message);
+ const bs=data||[],conf=bs.filter(b=>b.status==='confirmado'),esp=bs.filter(b=>b.status==='espera'),canc=bs.filter(b=>b.status==='cancelado');
+ const fora=alunos.filter(a=>a.ativo&&!bs.some(b=>b.user_id===a.id));
+ const tg=b=>`<span class="tag ${b.tipo==='fixo'?'':'mid'}">${TIPOS[b.tipo]}</span>`;
+ $('#m').innerHTML=`<div class="ov" data-ov><div class="md"><div class="row"><h2>${esc(cl.nome)} <span class="nv">${cl.nivel}</span></h2><span class="sp"></span><button class="g" data-close>Fechar</button></div>
+ <div class="mu">${DIAS[pd(d).getDay()]}, ${br(d)}, ${hm(cl.ini)} às ${hm(cl.fim)} · ${conf.length}/${cl.cap} vagas</div>
+ ${o.cancelada?`<p class="aviso">Aula cancelada${o.motivo?': '+esc(o.motivo):''}. Os alunos receberam crédito.</p>`:''}
+ <h3>Chamada</h3>${conf.map(b=>`<div class="li"><label class="chk"><input type="checkbox" data-pr="${b.user_id}" ${b.presente?'checked':''}> ${esc(b.nome)}</label> <span class="nv">${b.nivel}</span>${tg(b)}<span class="sp"></span><button class="g d" data-dm="${b.user_id}">Desmarcar</button></div>`).join('')||'<p class="mu">Ninguém nesta aula.</p>'}
+ ${esp.length?'<h3>Lista de espera</h3>'+esp.map(b=>`<div class="li">${esc(b.nome)} <span class="nv">${b.nivel}</span>${tg(b)}<span class="sp"></span><button class="g" data-up="${b.booking_id}">Promover</button><button class="g d" data-dm="${b.user_id}">Remover</button></div>`).join(''):''}
+ ${canc.length?'<h3>Desmarcaram</h3>'+canc.map(b=>`<div class="li off">${esc(b.nome)}${tg(b)}</div>`).join(''):''}
+ ${o.cancelada?'':`<h3>Adicionar aluno avulso</h3><div class="row"><select id="add" style="flex:1">${fora.map(a=>`<option value="${a.id}">${esc(a.nome)} (nível ${a.nivel})</option>`).join('')}</select><button class="b" data-ad="1">Adicionar</button></div>`}
+ <details><summary class="g">Editar turma</summary><form id="fe" class="row" style="margin-top:10px"><input name="nome" value="${esc(cl.nome)}" required><label class="chk">Nível ${nvSel('nivel',cl.nivel)}</label><label class="chk">Vagas <input type="number" name="cap" value="${cl.cap}" min="1" style="width:70px"></label><input name="instrutor" value="${esc(cl.instrutor||'')}" placeholder="Professor"><input name="quadra" value="${esc(cl.quadra||'')}" placeholder="Quadra"><button class="b">Salvar</button></form></details>
+ <div class="row" style="margin-top:16px">${o.cancelada?'':`<button class="g d" data-cx="1">Cancelar a aula deste dia</button>`}<button class="g d" data-off="1">Desativar turma</button></div></div></div>`;
+}
+
+// ---------- Alunos ----------
+function alunosV(){
+ const lista=alunos.filter(a=>!busca||a.nome.toLowerCase().includes(busca.toLowerCase()));
+ return `<div class="row"><h2>Alunos <span class="mu mono">${alunos.filter(a=>a.ativo).length} ativos</span></h2><span class="sp"></span><input id="busca" placeholder="Buscar aluno" value="${esc(busca)}"></div>
+ <details class="novo"><summary class="b">+ Novo aluno</summary><form id="fn" class="grid-form">
+  <label>Nome<input name="nome" required placeholder="Nome completo"></label>
+  <label>E-mail (login)<input name="email" type="email" required placeholder="aluno@email.com"></label>
+  <label>WhatsApp<input name="tel" placeholder="(11) 99999-9999"></label>
+  <label>Nível<select name="nivel">${NIVEIS.map(n=>`<option ${n==='D'?'selected':''}>${n}</option>`).join('')}</select></label>
+  <label class="span2">Turma fixa<select name="turma"><option value="">Sem turma por enquanto</option>${classes.filter(c=>c.ativa).map(c=>`<option value="${c.id}">${esc(turmaNome(c))}</option>`).join('')}</select></label>
+  <div class="span2 row"><span class="mu">O aluno entra com a senha <b class="mono">123456</b> e cria a própria senha no 1º acesso.</span><span class="sp"></span><button class="b">Criar aluno</button></div>
+ </form></details>`+lista.map(a=>{const ts=mats.filter(m=>m.user_id===a.id).map(m=>classes.find(c=>c.id===m.class_id)).filter(Boolean),n=credsDe(a.id).length;
+  return `<div class="li${a.ativo?'':' off'}"><div><b>${esc(a.nome)} <span class="nv">${a.nivel}</span></b><small>${ts.length?ts.map(c=>`${DS[c.dia]} ${hm(c.ini)}`).join(', '):'sem turma'}${n?` · ${n} crédito${n>1?'s':''}`:''}${a.ativo?'':' · inativo'}</small></div><span class="sp"></span>${a.trocar_senha?'<span class="tag mid">1º acesso pendente</span>':''}<button class="g" data-al="${a.id}">Abrir</button></div>`}).join('')||'<p class="mu">Nenhum aluno encontrado. Os alunos aparecem aqui depois de criar conta no app do aluno.</p>';
+}
+
+async function alunoModal(){
+ const a=alunos.find(x=>x.id===modal.id);if(!a){modal=null;return}
+ const{data:avs}=await sb.from('avaliacoes').select('*,avaliacao_itens(*)').eq('user_id',a.id).order('data',{ascending:false}).order('created_at',{ascending:false});
+ const ms=mats.filter(m=>m.user_id===a.id),cr=credsDe(a.id),ult=avs?.[0],hab=id=>habs.find(h=>h.id===id)||{nome:'?'};
+ const semTurma=classes.filter(c=>c.ativa&&!ms.some(m=>m.class_id===c.id));
+ let aval='';
+ if(modal.aval){
+  const prev=h=>ult?.avaliacao_itens.find(i=>i.habilidade_id===h);
+  aval=`<form id="fv"><h3>Nova avaliação</h3><p class="mu">Dê nota de 1 a 5 (as notas da última avaliação já vêm preenchidas). Marque <b>foco</b> no que o aluno precisa melhorar.</p>`+['Golpes','Táticas'].map(cat=>`<h3>${cat}</h3>`+habs.filter(h=>h.ativa&&h.categoria===cat).map(h=>{const p=prev(h.id);return `<div class="li av"><b>${esc(h.nome)}</b><select name="n_${h.id}" aria-label="Nota"><option value="">—</option>${[1,2,3,4,5].map(n=>`<option value="${n}" ${p?.nota===n?'selected':''}>${n} · ${NOTAS[n]}</option>`).join('')}</select><label class="chk"><input type="checkbox" name="f_${h.id}" ${p?.foco?'checked':''}> foco</label><input name="c_${h.id}" placeholder="Comentário (opcional)" style="flex:1"></div>`}).join('')).join('')+`<h3>Comentário geral</h3><textarea name="geral" rows="3" placeholder="Como o aluno está, o que treinar nas próximas semanas..."></textarea><div class="row" style="margin-top:10px"><button class="b">Salvar avaliação</button><button type="button" class="g" data-av="0">Cancelar</button></div></form>`;
+ }
+ $('#m').innerHTML=`<div class="ov" data-ov><div class="md wide"><div class="row"><h2>${esc(a.nome)}</h2><span class="sp"></span><button class="g" data-close>Fechar</button></div>
+ <div class="mu"><span class="mono">${esc(a.email||'')}</span> · ${esc(a.tel||'sem telefone')}${ms.length?'':' · '+(a.experimental_usada?'aula experimental já usada':'aula experimental disponível')}</div>
+ <div class="row" style="margin-top:10px">${a.trocar_senha?'<span class="tag mid">ainda não criou a própria senha</span>':'<span class="tag ok">senha própria criada</span>'}<span class="sp"></span><button class="g" data-cv="${a.id}">Enviar acesso</button><button class="g d" data-rs="${a.id}">Redefinir senha (123456)</button></div>
+ <div class="row" style="margin-top:12px"><label class="chk">Nível ${nvSel('nivel',a.nivel,`data-niv="${a.id}"`)}</label><label class="chk">Mensalidade <input type="number" step="0.01" value="${a.mensalidade}" data-m="${a.id}" style="width:100px"></label><button class="g" data-at="${a.id}">${a.ativo?'Ativo':'Inativo'}</button></div>
+ <h3>Turmas fixas</h3>${ms.map(m=>{const c=classes.find(x=>x.id===m.class_id);return c?`<div class="li"><div><b>${esc(turmaNome(c))}</b><small>desde ${br(m.desde)}${c.ativa?'':' · turma desativada'}</small></div><span class="sp"></span><button class="g d" data-rmm="${m.id}">Tirar</button></div>`:''}).join('')||'<p class="mu">Ainda não está em nenhuma turma.</p>'}
+ <div class="row"><select id="tm" style="flex:1">${semTurma.map(c=>`<option value="${c.id}">${esc(turmaNome(c))}${nivelOk(a.nivel,c.nivel)?'':' ⚠ acima do nível'}</option>`).join('')}</select><button class="b" data-mt="${a.id}">Colocar na turma</button></div>
+ <h3>Créditos de reposição (${cr.length})</h3>${cr.map(c=>`<div class="li"><div><b>Vence ${br(c.expira_em)}</b><small>${ORIGENS[c.origem]}${c.obs?': '+esc(c.obs):''}</small></div><span class="sp"></span><button class="g d" data-rc="${c.id}">Remover</button></div>`).join('')||'<p class="mu">Nenhum crédito disponível.</p>'}
+ <button class="g" data-dc="${a.id}">+ Dar 1 crédito</button>
+ <div class="row" style="margin-top:20px"><h3 style="margin:0">Evolução</h3><span class="sp"></span>${modal.aval?'':'<button class="b" data-av="1">Nova avaliação</button>'}</div>
+ ${aval}
+ ${(avs||[]).map((v,i)=>`<details class="li hist" ${i===0&&!modal.aval?'open':''}><summary><b>${br(v.data)}</b> <span class="mu">média ${media(v.avaliacao_itens)}</span></summary>${v.comentario?`<p>“${esc(v.comentario)}”</p>`:''}${porHab(v.avaliacao_itens,habs).map(it=>`<div class="row"><span>${it.foco?'🎯 ':''}${esc(hab(it.habilidade_id).nome)}${it.comentario?` <small style="display:inline">· ${esc(it.comentario)}</small>`:''}</span><span class="sp"></span>${dots(it.nota)}</div>`).join('')}<button class="g d" data-dav="${v.id}">Apagar avaliação</button></details>`).join('')||(modal.aval?'':'<p class="mu">Nenhuma avaliação ainda.</p>')}
+ </div></div>`;
+}
+function conviteModal(){
+ const{nome,email,tel}=modal,link=new URL('aluno.html',location.href).href;
+ const txt=`Olá, ${nome.split(' ')[0]}! Seu acesso às aulas de Beach Tennis:\n${link}\n\nE-mail: ${email}\nSenha inicial: 123456\n\nNo primeiro acesso você cria a sua própria senha.`;
+ const fone=(tel||'').replace(/\D/g,''),wa=fone?`https://wa.me/${fone.length<=11?'55'+fone:fone}?text=${encodeURIComponent(txt)}`:'';
+ $('#m').innerHTML=`<div class="ov" data-ov><div class="md"><div class="row"><h2>Acesso do aluno</h2><span class="sp"></span><button class="g" data-close>Fechar</button></div><p class="mu">Envie esta mensagem para ${esc(nome)}:</p><pre class="convite" id="cvtxt">${esc(txt)}</pre><div class="row">${wa?`<a class="b btn" href="${esc(wa)}" target="_blank" rel="noopener">Enviar no WhatsApp</a>`:''}<button class="g" data-copy="1">Copiar mensagem</button></div>${location.protocol==='file:'?'<p class="hint">O link só vai funcionar para o aluno depois que o app for publicado na internet.</p>':''}</div></div>`;
+}
+const openModal=()=>modal.k==='aula'?aulaModal():modal.k==='convite'?conviteModal():alunoModal();
+
+// ---------- Financeiro, avisos, ajustes ----------
+function fin(){
+ const pago=pays.filter(p=>p.status==='pago').reduce((s,p)=>s+ +p.valor,0),pen=pays.filter(p=>p.status!=='pago').reduce((s,p)=>s+ +p.valor,0);
+ return `<div class="row"><h2>Financeiro</h2><input type="month" id="mes" value="${mes}"><span class="sp"></span><button class="b" data-gen="1">Gerar cobranças do mês</button></div><p>Recebido <b>${money(pago)}</b>, pendente <b>${money(pen)}</b></p>`+(pays.map(p=>`<div class="li"><div><b>${esc(p.profiles?.nome)}</b><small>${money(p.valor)}</small></div><span class="sp"></span><span class="tag ${p.status==='pago'?'ok':'mid'}">${p.status}</span><button class="g" data-p="${p.id}|${p.status}">${p.status==='pago'?'Desfazer':'Marcar pago'}</button></div>`).join('')||'<p class="mu">Nenhuma cobrança neste mês. Defina a mensalidade de cada aluno e clique em "Gerar cobranças do mês".</p>');
+}
+function avs(){
+ return `<h2>Avisos</h2><form id="fa" class="row"><input name="titulo" placeholder="Título" required><input name="texto" placeholder="Mensagem para os alunos" required style="flex:1"><button class="b">Publicar</button></form>`+avisos.map(a=>`<div class="li"><div><b>${esc(a.titulo)}</b><small>${br(a.created_at.slice(0,10))}</small>${esc(a.texto)}</div><span class="sp"></span><button class="g d" data-da="${a.id}">Apagar</button></div>`).join('');
+}
+function ajustes(){
+ return `<h2>Ajustes</h2><form id="fj" class="li" style="flex-wrap:wrap"><label class="chk">Desmarcar com reposição até <input type="number" name="prazo_horas" value="${aj.prazo_horas}" min="0" step="0.5" style="width:70px"> horas antes da aula</label><label class="chk">Crédito vale <input type="number" name="credito_dias" value="${aj.credito_dias}" min="1" style="width:70px"> dias</label><span class="sp"></span><button class="b">Salvar</button></form>
+ <p class="mu">Níveis: A repõe em A, B, C e D · B em B, C e D · C em C e D · D só em D.</p>
+ <h2 style="margin-top:28px">Golpes e táticas avaliados</h2>`+['Golpes','Táticas'].map(cat=>`<h3>${cat}</h3>`+habs.filter(h=>h.categoria===cat).map(h=>`<div class="li${h.ativa?'':' off'}"><input value="${esc(h.nome)}" data-hn="${h.id}" style="flex:1" aria-label="Nome"><button class="g" data-ha="${h.id}">${h.ativa?'Em uso':'Fora de uso'}</button></div>`).join('')).join('')+
+ `<form id="fh" class="row" style="margin-top:12px"><input name="nome" placeholder="Novo golpe ou tática" required style="flex:1"><select name="categoria"><option>Golpes</option><option>Táticas</option></select><button class="b">Adicionar</button></form>`;
+}
+
+function draw(){
+ $('#app').innerHTML=`<header><span class="brand"><i></i>Gestão de Aulas</span>${[['grade','Grade'],['alunos','Alunos'],['fin','Financeiro'],['avisos','Avisos'],['aj','Ajustes']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}<button class="tab" onclick="sair()">Sair</button></header><main>${tab==='grade'?grade():tab==='alunos'?alunosV():tab==='fin'?fin():tab==='avisos'?avs():ajustes()}</main>`;
+}
+
+const run=async(p,ok)=>{const{data,error}=await p;if(error){toast(error.message);return null}if(ok)toast(typeof ok==='function'?ok(data):ok);return data??true};
+document.addEventListener('click',async e=>{
+ if(e.target.matches('[data-ov]')){modal=null;$('#m').innerHTML='';return}
+ const el=e.target.closest('button');if(!el)return;const d=el.dataset;
+ if(d.close!==undefined){modal=null;$('#m').innerHTML='';return}
+ if(d.t){tab=d.t;modal=null;$('#m').innerHTML='';load();return}
+ if(d.n!==undefined){ref=d.n==='0'?new Date():add(ref,+d.n);load();return}
+ if(d.o){const[c,dt]=d.o.split('|');modal={k:'aula',c,d:dt};openModal();return}
+ if(d.al){modal={k:'aluno',id:d.al,aval:false};openModal();return}
+ if(d.av!==undefined){modal.aval=d.av==='1';openModal();return}
+ const M=modal;
+ if(d.dm){if(!confirm('Desmarcar este aluno? Se for antes do prazo, ele ganha crédito de reposição.'))return;await run(sb.rpc('desmarcar',{p_class:M.c,p_date:M.d,p_user:d.dm}),r=>r==='credito'?'Desmarcado. O aluno ganhou 1 crédito.':'Desmarcado.')}
+ else if(d.up)await run(sb.from('bookings').update({status:'confirmado'}).eq('id',d.up),'Promovido.');
+ else if(d.ad){const u=$('#add').value;if(!u)return;await run(sb.from('bookings').upsert({class_id:M.c,aula_date:M.d,user_id:u,status:'confirmado',tipo:'regular',presente:null},{onConflict:'class_id,aula_date,user_id'}),'Aluno adicionado.')}
+ else if(d.cx){const mot=prompt('Cancelar a aula deste dia para todos. Os alunos confirmados ganham 1 crédito de reposição.\n\nMotivo (aparece para os alunos):','Chuva');if(mot===null)return;await run(sb.rpc('cancelar_aula',{p_class:M.c,p_date:M.d,p_motivo:mot}),n=>`Aula cancelada. ${n} aluno(s) ganharam crédito.`)}
+ else if(d.off){if(!confirm('Desativar esta turma em todas as semanas? Ela some da grade e do app do aluno.'))return;await run(sb.from('classes').update({ativa:false}).eq('id',M.c),'Turma desativada.');modal=null;$('#m').innerHTML=''}
+ else if(d.copy){await navigator.clipboard.writeText($('#cvtxt').textContent).then(()=>toast('Mensagem copiada.'),()=>toast('Não consegui copiar; selecione o texto e copie.'));return}
+ else if(d.cv){const a=alunos.find(x=>x.id===d.cv);modal={k:'convite',nome:a.nome,email:a.email,tel:a.tel};openModal();return}
+ else if(d.rs){const a=alunos.find(x=>x.id===d.rs);if(!confirm(`Voltar a senha de ${a.nome} para 123456? No próximo acesso ele cria uma senha nova.`))return;if(!await run(sb.rpc('resetar_senha',{p_user:a.id}),'Senha redefinida para 123456.'))return;modal={k:'convite',nome:a.nome,email:a.email,tel:a.tel}}
+ else if(d.at){const a=alunos.find(x=>x.id===d.at);await run(sb.from('profiles').update({ativo:!a.ativo}).eq('id',a.id))}
+ else if(d.mt){const c=$('#tm').value;if(!c)return;await run(sb.from('matriculas').insert({user_id:d.mt,class_id:c}),'Aluno colocado na turma.')}
+ else if(d.rmm){if(!confirm('Tirar o aluno desta turma fixa?'))return;await run(sb.from('matriculas').delete().eq('id',d.rmm),'Aluno tirado da turma.')}
+ else if(d.dc){const obs=prompt('Dar 1 crédito de reposição. Observação (opcional):','');if(obs===null)return;await run(sb.rpc('dar_credito',{p_user:d.dc,p_obs:obs}),'Crédito dado.')}
+ else if(d.rc){if(!confirm('Remover este crédito?'))return;await run(sb.from('creditos').delete().eq('id',d.rc),'Crédito removido.')}
+ else if(d.dav){if(!confirm('Apagar esta avaliação?'))return;await run(sb.from('avaliacoes').delete().eq('id',d.dav),'Avaliação apagada.')}
+ else if(d.ha){const h=habs.find(x=>x.id===d.ha);await run(sb.from('habilidades').update({ativa:!h.ativa}).eq('id',h.id))}
+ else if(d.gen!==undefined){const rows=alunos.filter(a=>a.ativo&&a.mensalidade>0).map(a=>({user_id:a.id,ref_mes:mes+'-01',valor:a.mensalidade}));if(!rows.length)return toast('Nenhum aluno ativo com mensalidade definida.');await run(sb.from('payments').upsert(rows,{onConflict:'user_id,ref_mes',ignoreDuplicates:true}),'Cobranças geradas.')}
+ else if(d.p){const[id,s]=d.p.split('|');await run(sb.from('payments').update({status:s==='pago'?'pendente':'pago',pago_em:s==='pago'?null:new Date().toISOString()}).eq('id',id))}
+ else if(d.da){await run(sb.from('avisos').delete().eq('id',d.da))}
+ else return;
+ load();
+});
+document.addEventListener('change',async e=>{
+ const t=e.target,d=t.dataset;
+ if(d.pr){await run(sb.rpc('marcar_presenca',{p_class:modal.c,p_date:modal.d,p_user:d.pr,p_presente:t.checked}))}
+ if(d.m){await run(sb.from('profiles').update({mensalidade:+t.value||0}).eq('id',d.m),'Mensalidade salva.');load()}
+ if(d.niv){await run(sb.from('profiles').update({nivel:t.value}).eq('id',d.niv),'Nível salvo.');load()}
+ if(d.hn){await run(sb.from('habilidades').update({nome:t.value.trim()}).eq('id',d.hn),'Nome salvo.')}
+ if(t.id==='mes'){mes=t.value;load()}
+});
+document.addEventListener('input',e=>{if(e.target.id==='busca'){busca=e.target.value;const pos=e.target.selectionStart;draw();const b=$('#busca');b.focus();b.setSelectionRange(pos,pos)}});
+document.addEventListener('submit',async e=>{
+ e.preventDefault();const f=new FormData(e.target),id=e.target.id;
+ if(id==='fc'){const rows=f.getAll('dias').map(d=>({nome:f.get('nome'),nivel:f.get('nivel'),instrutor:f.get('instrutor'),quadra:f.get('quadra'),dia:+d,ini:f.get('ini'),fim:f.get('fim'),cap:+f.get('cap')||6}));if(!rows.length)return toast('Escolha ao menos um dia.');if(rows[0].fim<=rows[0].ini)return toast('O horário de fim deve ser depois do início.');await run(sb.from('classes').insert(rows),'Turma criada.')}
+ if(id==='fn'){const uid=await run(sb.rpc('criar_aluno',{p_nome:f.get('nome'),p_email:f.get('email'),p_tel:f.get('tel'),p_nivel:f.get('nivel')}));if(!uid)return;
+  if(f.get('turma'))await run(sb.from('matriculas').insert({user_id:uid,class_id:f.get('turma')}));
+  toast('Aluno criado.');modal={k:'convite',nome:f.get('nome').trim(),email:f.get('email').trim().toLowerCase(),tel:f.get('tel')}}
+ if(id==='fe'){await run(sb.from('classes').update({nome:f.get('nome'),nivel:f.get('nivel'),cap:+f.get('cap')||1,instrutor:f.get('instrutor'),quadra:f.get('quadra')}).eq('id',modal.c),'Turma salva.')}
+ if(id==='fa'){await run(sb.from('avisos').insert({titulo:f.get('titulo'),texto:f.get('texto')}),'Aviso publicado.')}
+ if(id==='fj'){await run(sb.from('ajustes').update({prazo_horas:+f.get('prazo_horas'),credito_dias:+f.get('credito_dias')||30}).eq('id',1),'Ajustes salvos.')}
+ if(id==='fh'){await run(sb.from('habilidades').insert({nome:f.get('nome'),categoria:f.get('categoria'),ordem:100}),'Adicionado.')}
+ if(id==='fv'){const itens=habs.filter(h=>h.ativa).map(h=>({h:h.id,n:f.get('n_'+h.id),f:f.get('f_'+h.id)==='on',c:f.get('c_'+h.id)})).filter(i=>i.n);
+  if(!itens.length)return toast('Dê nota a pelo menos um item.');
+  if(await run(sb.rpc('salvar_avaliacao',{p_user:modal.id,p_comentario:f.get('geral'),p_itens:itens}),'Avaliação salva. O aluno já pode ver.'))modal.aval=false}
+ load();
+});
+boot($('#app'),{role:'gestor',signup:false}).then(p=>{if(p){P=p;load()}});
+</script></body></html>
