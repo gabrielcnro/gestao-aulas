@@ -25,6 +25,17 @@ Arquivos: `aluno.html`, `gestor.html`, `common.js`, `config.js`, `style.css`, `s
 - **Aula experimental:** quem ainda não tem turma pode fazer 1 aula experimental.
 - **Segurança:** o aluno só vê os próprios dados e não consegue mudar o próprio nível, créditos ou papel.
 
+## Segurança, cookies e LGPD
+- **Dados da escola:** preencha o bloco `ESCOLA` no `config.js` (nome, CNPJ ou CPF, cidade/UF e e-mail de privacidade). Esses dados aparecem na Política de Privacidade e nos Termos de Uso. Enquanto estiverem vazios, os documentos mostram "[a preencher]".
+- **Documentos:** `privacidade.html` (Política de Privacidade) e `termos.html` (Termos de Uso). Quando mudar um deles, aumente `TERMOS_VERSAO` em `common.js` para todos aceitarem de novo.
+- **Aceite:** no cadastro e no primeiro acesso, o aluno precisa aceitar os Termos e a Política. A data e a versão aceitas ficam registradas.
+- **Cookies:** o app não usa cookies de rastreamento nem de publicidade. Ele guarda só o login no navegador (armazenamento local), o que é necessário para funcionar. Um aviso explica isso no primeiro acesso.
+- **Sem terceiros no navegador:** a biblioteca do Supabase e as fontes ficam na pasta `vendor/`, sem chamadas ao Google Fonts ou a CDNs. Uma política de segurança (CSP) impede o site de carregar qualquer coisa de fora.
+- **Direitos do aluno (aba Conta):** corrigir nome e WhatsApp, trocar a senha, baixar todos os seus dados (arquivo JSON) e pedir a exclusão da conta.
+- **Pedido de exclusão:** aparece em destaque na aba Alunos do gestor. Responda em até 15 dias com "Excluir conta e dados" na ficha. Os pagamentos ficam guardados sem o nome do aluno (obrigação fiscal).
+- **Senhas:** mínimo de 8 caracteres e senhas óbvias são recusadas (a senha inicial 123456 só vale até o primeiro acesso).
+- Os textos legais são uma boa base, mas vale a revisão de um advogado.
+
 ## Problemas comuns
 - **"Falta configurar"**: o `config.js` ainda está com `COLE_AQUI`.
 - **"Perfil não encontrado"**: o `schema.sql` não foi rodado (ou deu erro). Rode de novo.
@@ -32,4 +43,4 @@ Arquivos: `aluno.html`, `gestor.html`, `common.js`, `config.js`, `style.css`, `s
 - **gestor.html diz "Sem acesso"**: falta o passo 5. Depois de rodar o comando, saia e entre de novo.
 
 ## Ainda não incluído
-Pagamento online (Pix/cartão), avisos por WhatsApp ou push, prazo mínimo para cancelar, recuperação de senha pelo app.
+Pagamento online (Pix/cartão), avisos por WhatsApp ou push, recuperação de senha pelo app.

@@ -1,0 +1,66 @@
+<!DOCTYPE html><html lang="pt-BR"><head><title>Termos de Uso</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="style.css"><script src="config.js"></script></head>
+<body><header><span class="brand"><i></i>Termos</span><a class="tab" href="aluno.html">Voltar ao app</a></header>
+<main class="doc">
+<span class="kicker">Versão de 16/12/2026</span>
+<h1>Termos de Uso</h1>
+<p class="lead">Estes termos explicam as regras para usar o app de aulas de Beach Tennis de <b data-e="nome"></b> (<span data-e="documento"></span>). Ao usar o app, você concorda com eles.</p>
+
+<h2>1. Sua conta</h2>
+<ul>
+ <li>A conta é pessoal e intransferível. Não compartilhe sua senha.</li>
+ <li>Se a escola criou a sua conta, a senha inicial precisa ser trocada no primeiro acesso.</li>
+ <li>Esqueceu a senha? Peça à escola para redefinir.</li>
+ <li>Mantenha nome e WhatsApp atualizados (você pode corrigir na aba Conta).</li>
+ <li>Alunos menores de 18 anos usam o app com autorização do responsável legal.</li>
+</ul>
+
+<h2>2. Turmas e níveis</h2>
+<ul>
+ <li>Cada aluno tem uma ou mais turmas fixas, definidas pela escola, e fica confirmado nelas toda semana.</li>
+ <li>O professor define o seu nível (A, B, C ou D), de acordo com a sua evolução.</li>
+ <li>Você pode ver todas as turmas, mas só pode entrar nas do seu nível ou de níveis abaixo: A em todas; B em B, C e D; C em C e D; D só em D.</li>
+</ul>
+
+<h2>3. Desmarcar e repor aulas</h2>
+<ul>
+ <li>Você pode desmarcar uma aula pelo app até o horário de início.</li>
+ <li>Se desmarcar dentro do prazo mostrado no app (atualmente até 2 horas antes da aula), você ganha <b>1 crédito de reposição</b>. Depois desse prazo, a vaga é liberada, mas sem crédito.</li>
+ <li>O crédito vale pelo prazo mostrado no app (atualmente 30 dias) e pode ser usado em qualquer turma com vaga, dentro do seu nível.</li>
+ <li>Se desmarcar uma reposição dentro do prazo, o crédito volta para você.</li>
+ <li>Se a aula estiver lotada, você pode entrar na lista de espera. Quando uma vaga abre, o primeiro da fila é confirmado automaticamente. Se a vaga não abrir, o crédito volta.</li>
+ <li>Se a escola cancelar uma aula (chuva, feriado etc.), os alunos confirmados nela ganham crédito.</li>
+ <li>Créditos não são convertidos em dinheiro nem transferidos para outra pessoa.</li>
+</ul>
+
+<h2>4. Aula experimental</h2>
+<p>Quem ainda não está em uma turma pode marcar uma aula experimental, uma única vez.</p>
+
+<h2>5. Mensalidade</h2>
+<p>A mensalidade e o vencimento são combinados com a escola. O app mostra se a mensalidade do mês está em dia ou pendente.</p>
+
+<h2>6. Avaliações</h2>
+<p>As notas e os comentários sobre golpes e táticas são uma orientação pedagógica do professor, para ajudar você a evoluir. Não são uma certificação.</p>
+
+<h2>7. Conduta</h2>
+<ul>
+ <li>Use o app só para as suas aulas. Não tente acessar dados de outros alunos nem burlar as regras do app.</li>
+ <li>A escola pode suspender o acesso em caso de uso indevido ou se a matrícula for encerrada.</li>
+</ul>
+
+<h2>8. Privacidade</h2>
+<p>O uso dos seus dados segue a nossa <a href="privacidade.html">Política de Privacidade</a>. Lá estão os seus direitos e como pedir para ver, corrigir ou excluir seus dados.</p>
+
+<h2>9. Disponibilidade e mudanças</h2>
+<p>Fazemos o possível para o app funcionar sempre, mas ele pode ficar fora do ar por manutenção ou por falhas dos fornecedores. Em caso de dúvida sobre uma aula, fale com a escola. Se estes termos mudarem, avisaremos no app e pediremos um novo aceite.</p>
+
+<h2>10. Contato</h2>
+<p>Dúvidas: <b data-e="email"></b> · <span data-e="cidade"></span>. Estes termos seguem a legislação brasileira.</p>
+</main>
+<script>
+const E=(window.CFG&&CFG.ESCOLA)||{};
+document.querySelectorAll('[data-e]').forEach(el=>{const v=(E[el.dataset.e]||'').trim();if(v){el.textContent=v}else{el.innerHTML='<mark>[a preencher em config.js]</mark>'}});
+document.querySelectorAll('[data-e="email"]').forEach(el=>{const v=(E.email||'').trim();if(v){const a=document.createElement('a');a.href='mailto:'+v;a.textContent=v;el.replaceChildren(a)}});
+</script>
+</body></html>

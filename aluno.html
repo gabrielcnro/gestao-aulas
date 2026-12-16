@@ -1,7 +1,9 @@
-<!DOCTYPE html><html lang="pt-BR"><head><title>Minhas Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap"><link rel="stylesheet" href="style.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script><script src="config.js"></script><script src="common.js"></script></head>
+<!DOCTYPE html><html lang="pt-BR"><head><title>Minhas Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://chmvcmofmjgadcfotypi.supabase.co wss://chmvcmofmjgadcfotypi.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="style.css"><script src="vendor/supabase.js"></script><script src="config.js"></script><script src="common.js"></script></head>
 <body><div id="app"></div><div id="toast" hidden></div>
 <script>
-let P,tab='aulas',soNivel=false,classes=[],occ=[],mine=[],creds=[],avisos=[],pay=null,aj={prazo_horas:2,credito_dias:30},habs=[],avals=[],mats=[];
+let P,sol=null,tab='aulas',soNivel=false,classes=[],occ=[],mine=[],creds=[],avisos=[],pay=null,aj={prazo_horas:2,credito_dias:30},habs=[],avals=[],mats=[];
 
 async function load(){
  const hoje=new Date();
@@ -16,9 +18,10 @@ async function load(){
   sb.from('ajustes').select('*').eq('id',1).maybeSingle(),
   sb.from('habilidades').select('*').order('ordem'),
   sb.from('avaliacoes').select('*,avaliacao_itens(*)').eq('user_id',P.id).order('data',{ascending:false}).order('created_at',{ascending:false}),
-  sb.from('matriculas').select('*').eq('user_id',P.id)]);
+  sb.from('matriculas').select('*').eq('user_id',P.id),
+  sb.from('solicitacoes').select('*').eq('user_id',P.id).order('created_at',{ascending:false}).limit(1)]);
  const err=r.find(x=>x.error);if(err)toast(err.error.message);
- let p,pays,a;[p,classes,occ,mine,creds,avisos,pays,a,habs,avals,mats]=r.map(x=>x.data);
+ let p,pays,a,sols;[p,classes,occ,mine,creds,avisos,pays,a,habs,avals,mats,sols]=r.map(x=>x.data);sol=sols?.[0]||null;
  if(p)P=p;classes=classes||[];occ=occ||[];mine=mine||[];creds=creds||[];avisos=avisos||[];habs=habs||[];avals=avals||[];mats=mats||[];
  pay=pays?.[0]||null;if(a)aj=a;
  draw();
@@ -91,15 +94,62 @@ function evolucao(){
 
 function draw(){
  const ok=pay&&pay.status==='pago';
- $('#app').innerHTML=`<header><span class="brand"><i></i>Minhas Aulas</span>${[['aulas','Aulas'],['minhas','Minhas'],['evo','Evolução'],['avisos','Avisos']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}</header>
+ $('#app').innerHTML=`<header><span class="brand"><i></i>Minhas Aulas</span>${[['aulas','Aulas'],['minhas','Minhas'],['evo','Evolução'],['avisos','Avisos'],['conta','Conta']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}</header>
  <main><div class="row"><h2>Olá, ${esc(P.nome.split(' ')[0])}</h2><span class="nv big" title="Seu nível">Nível ${P.nivel}</span><span class="sp"></span>${pay?`<span class="tag ${ok?'ok':'mid'}">${ok?'mensalidade em dia':'mensalidade de '+money(pay.valor)+' pendente'}</span>`:''}<button class="g" onclick="sair()">Sair</button></div>
- ${tab==='aulas'?aulas():tab==='minhas'?minhas():tab==='evo'?evolucao():avisos.map(a=>`<div class="li"><div><b>${esc(a.titulo)}</b><small>${br(a.created_at.slice(0,10))}</small><div>${esc(a.texto)}</div></div></div>`).join('')||'<p class="mu">Sem avisos por enquanto.</p>'}</main>`;
+ ${tab==='aulas'?aulas():tab==='minhas'?minhas():tab==='evo'?evolucao():tab==='conta'?conta():avisos.map(a=>`<div class="li"><div><b>${esc(a.titulo)}</b><small>${br(a.created_at.slice(0,10))}</small><div>${esc(a.texto)}</div></div></div>`).join('')||'<p class="mu">Sem avisos por enquanto.</p>'}<p class="legal foot">${LINKS_LEGAIS}</p></main>`;
 }
+
+// ---------- Conta e privacidade (LGPD) ----------
+function conta(){
+ const fmt=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ return `<h2>Minha conta</h2>
+ <h3>Meus dados</h3><form id="fd" class="grid-form card">
+  <label>Nome<input name="nome" value="${esc(P.nome)}" required autocomplete="name"></label>
+  <label>WhatsApp<input name="tel" value="${esc(P.tel||'')}" autocomplete="tel"></label>
+  <label class="span2">E-mail (login)<input value="${esc(P.email||'')}" disabled></label>
+  <div class="span2 row"><span class="mu">Para trocar o e-mail, fale com a escola.</span><span class="sp"></span><button class="b">Salvar</button></div></form>
+ <h3>Trocar senha</h3><form id="fs" class="grid-form card">
+  <label>Nova senha<input name="s1" type="password" minlength="${SENHA_MIN}" required autocomplete="new-password"></label>
+  <label>Repita a nova senha<input name="s2" type="password" minlength="${SENHA_MIN}" required autocomplete="new-password"></label>
+  <div class="span2 row"><span class="mu">Mínimo de ${SENHA_MIN} caracteres, misturando letras e números.</span><span class="sp"></span><button class="b">Trocar senha</button></div></form>
+ <h3>Privacidade e seus dados (LGPD)</h3>
+ <div class="li"><div><b>Baixar meus dados</b><small>Um arquivo com tudo o que o app guarda sobre você: cadastro, turmas, aulas, presença, créditos, pagamentos e avaliações.</small></div><span class="sp"></span><button class="g" data-exp="1">Baixar</button></div>
+ <div class="li"><div><b>Termos e Política de Privacidade</b><small>${P.aceite_em?'Você aceitou a versão de '+br(P.aceite_versao)+' em '+fmt(P.aceite_em)+'.':'Aceite registrado.'}</small></div><span class="sp"></span><a class="g btn" href="privacidade.html" target="_blank">Ler</a></div>
+ <div class="li danger"><div><b>Excluir minha conta</b><small>${sol&&sol.status==='aberta'?`Pedido enviado em ${fmt(sol.created_at)}. A escola vai apagar sua conta e seus dados em até 15 dias.`:'Apaga seu login, cadastro, turmas, presença, créditos e avaliações. Registros de pagamento ficam sem identificação, por obrigação fiscal. Não dá para desfazer.'}</small></div><span class="sp"></span>${sol&&sol.status==='aberta'?'<span class="tag mid">em andamento</span>':'<button class="g d" data-exc="1">Pedir exclusão</button>'}</div>
+ <p class="mu">Dúvidas sobre seus dados? Escreva para ${esc(CFG.ESCOLA?.email||'a escola')}.</p>`;
+}
+async function exportar(){
+ const hoje=new Date(),q=await Promise.all([
+  sb.from('profiles').select('nome,email,tel,nivel,ativo,mensalidade,experimental_usada,aceite_versao,aceite_em,created_at').eq('id',P.id).single(),
+  sb.from('matriculas').select('desde,classes(nome,nivel,dia,ini,fim,instrutor,quadra)').eq('user_id',P.id),
+  sb.rpc('minhas_aulas',{p_from:iso(add(hoje,-370)),p_to:iso(add(hoje,30))}),
+  sb.rpc('creditos_v'),
+  sb.from('payments').select('ref_mes,valor,status,pago_em').eq('user_id',P.id).order('ref_mes'),
+  sb.from('avaliacoes').select('data,comentario,avaliacao_itens(nota,comentario,foco,habilidades(nome,categoria))').eq('user_id',P.id).order('data'),
+  sb.from('solicitacoes').select('tipo,status,created_at,concluida_em').eq('user_id',P.id)]);
+ const e=q.find(x=>x.error);if(e)return toast(e.error.message);
+ const[perfil,turmas,aulas,creditos,pagamentos,avaliacoes,pedidos]=q.map(x=>x.data);
+ const nomeAula=id=>classes.find(c=>c.id===id)?.nome||id;
+ const dados={gerado_em:new Date().toISOString(),controlador:CFG.ESCOLA||{},perfil,turmas_fixas:turmas,
+  aulas:aulas.map(a=>({aula:nomeAula(a.class_id),data:a.aula_date,situacao:a.status,tipo:a.tipo,presente:a.presente,aula_cancelada:a.cancelada})),
+  creditos:creditos.map(c=>({origem:c.origem,obs:c.obs,vence_em:c.expira_em,disponivel:c.disponivel})),pagamentos,avaliacoes,pedidos_lgpd:pedidos};
+ const url=URL.createObjectURL(new Blob([JSON.stringify(dados,null,2)],{type:'application/json'})),a=document.createElement('a');
+ a.href=url;a.download=`meus-dados-${iso(hoje)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);
+ toast('Arquivo com seus dados baixado.');
+}
+document.addEventListener('submit',async e=>{
+ e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('.b');
+ if(e.target.id==='fd'){btn.disabled=true;const{error}=await sb.from('profiles').update({nome:f.nome.trim(),tel:f.tel.trim()||null}).eq('id',P.id);toast(error?error.message:'Dados salvos.');load()}
+ if(e.target.id==='fs'){if(f.s1!==f.s2)return toast('As duas senhas não são iguais.');const w=senhaFraca(f.s1);if(w)return toast(w);
+  btn.disabled=true;const{error}=await sb.auth.updateUser({password:f.s1});btn.disabled=false;if(error)return toast(traduz(error.message));e.target.reset();toast('Senha trocada.')}
+});
 
 const MSG={credito:()=>`Aula desmarcada. Você ganhou 1 crédito de reposição (vale ${aj.credito_dias} dias).`,credito_devolvido:()=>'Reposição desmarcada. Seu crédito voltou.',experimental_devolvida:()=>'Aula desmarcada. Sua aula experimental continua disponível.',saiu_espera:()=>'Você saiu da lista de espera.',sem_credito:()=>'Aula desmarcada, sem reposição (fora do prazo).'};
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button');if(!el)return;const d=el.dataset;
  if(d.t){tab=d.t;draw();return}
+ if(d.exp){el.disabled=true;await exportar();el.disabled=false;return}
+ if(d.exc){if(!confirm('Pedir a exclusão da sua conta e de todos os seus dados? Depois de feita pela escola, não dá para desfazer.'))return;el.disabled=true;const{error}=await sb.rpc('pedir_exclusao');toast(error?error.message:'Pedido de exclusão enviado à escola.');load();return}
  if(d.r){el.disabled=true;const[c,dt]=d.r.split('|'),{data,error}=await sb.rpc('reservar',{p_class:c,p_date:dt});toast(error?error.message:data==='espera'?'Aula lotada: você entrou na lista de espera.':'Aula marcada!');load()}
  if(d.x){if(d.late&&!confirm(`Faltam menos de ${aj.prazo_horas}h para a aula. Se desmarcar agora, você NÃO ganha reposição. Desmarcar mesmo assim?`))return;
   el.disabled=true;const[c,dt]=d.x.split('|'),{data,error}=await sb.rpc('desmarcar',{p_class:c,p_date:dt});toast(error?error.message:(MSG[data]||(()=>'Feito.'))());load()}

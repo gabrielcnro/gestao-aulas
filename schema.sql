@@ -15,6 +15,8 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists nivel text not null default 'D';
 alter table public.profiles add column if not exists email text;
 alter table public.profiles add column if not exists trocar_senha boolean not null default false;  -- obriga a criar senha no 1º acesso
+alter table public.profiles add column if not exists aceite_versao text;        -- versão dos Termos/Política aceita (LGPD)
+alter table public.profiles add column if not exists aceite_em timestamptz;
 
 create table if not exists public.classes (
   id uuid primary key default gen_random_uuid(),
@@ -140,6 +142,22 @@ create table if not exists public.payments (
   unique (user_id, ref_mes)
 );
 
+-- Registros financeiros ficam (anônimos) quando a conta do aluno é excluída: obrigação fiscal.
+alter table public.payments alter column user_id drop not null;
+alter table public.payments drop constraint if exists payments_user_id_fkey;
+alter table public.payments add constraint payments_user_id_fkey foreign key (user_id) references public.profiles(id) on delete set null;
+
+-- Pedidos dos titulares (LGPD art. 18), com registro de quando foram atendidos.
+create table if not exists public.solicitacoes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid references public.profiles(id) on delete set null,
+  nome text,
+  tipo text not null default 'exclusao' check (tipo in ('exclusao')),
+  status text not null default 'aberta' check (status in ('aberta','concluida')),
+  created_at timestamptz not null default now(),
+  concluida_em timestamptz
+);
+
 create table if not exists public.avisos (
   id uuid primary key default gen_random_uuid(),
   titulo text not null,
@@ -155,20 +173,22 @@ $$;
 
 -- Data/hora local (Brasília), para "hoje" não virar amanhã depois das 21h.
 create or replace function public.agora_local() returns timestamp
-language sql stable as $$ select now() at time zone 'America/Sao_Paulo' $$;
+language sql stable set search_path = '' as $$ select now() at time zone 'America/Sao_Paulo' $$;
 
 -- A pode entrar em A, B, C, D; B em B, C, D; C em C, D; D só em D.
 create or replace function public.nivel_ok(aluno text, turma text) returns boolean
-language sql immutable as $$ select position(turma in 'DCBA') <= position(aluno in 'DCBA') $$;
+language sql immutable set search_path = '' as $$ select position(turma in 'DCBA') <= position(aluno in 'DCBA') $$;
 
 -- Perfil criado automaticamente quando alguém cria conta.
 create or replace function public.handle_new_user() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  insert into profiles (id, nome, tel, email)
+  insert into profiles (id, nome, tel, email, aceite_versao, aceite_em)
   values (new.id,
           coalesce(nullif(new.raw_user_meta_data->>'nome',''), split_part(new.email,'@',1)),
-          nullif(new.raw_user_meta_data->>'tel',''), lower(new.email))
+          nullif(new.raw_user_meta_data->>'tel',''), lower(new.email),
+          nullif(new.raw_user_meta_data->>'aceite_versao',''),
+          case when nullif(new.raw_user_meta_data->>'aceite_versao','') is not null then now() end)
   on conflict (id) do nothing;
   return new;
 end $$;
@@ -190,6 +210,7 @@ begin
     new.role := old.role; new.ativo := old.ativo; new.mensalidade := old.mensalidade;
     new.experimental_usada := old.experimental_usada; new.nivel := old.nivel; new.id := old.id;
     new.email := old.email; new.trocar_senha := old.trocar_senha;
+    new.aceite_versao := old.aceite_versao; new.aceite_em := old.aceite_em;
   end if;
   return new;
 end $$;
@@ -531,6 +552,40 @@ begin
   update profiles set trocar_senha = false where id = auth.uid();
 end $$;
 
+-- ============ PRIVACIDADE (LGPD) ============
+-- Registra que o usuário aceitou a versão atual dos Termos de Uso e da Política de Privacidade.
+create or replace function public.aceitar_termos(p_versao text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Faça login novamente.'; end if;
+  update profiles set aceite_versao = p_versao, aceite_em = now() where id = auth.uid();
+end $$;
+
+-- O aluno pede a exclusão da conta e dos dados.
+create or replace function public.pedir_exclusao() returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'Faça login novamente.'; end if;
+  if exists (select 1 from solicitacoes where user_id = auth.uid() and status = 'aberta') then
+    raise exception 'Você já tem um pedido de exclusão em andamento.';
+  end if;
+  insert into solicitacoes (user_id, nome) select id, nome from profiles where id = auth.uid();
+end $$;
+
+-- Exclusão definitiva: apaga login, perfil, turmas, reservas, presença, créditos e avaliações.
+-- Pagamentos ficam sem identificação (obrigação fiscal). O pedido fica registrado como concluído.
+create or replace function public.excluir_aluno(p_user uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not is_gestor() then raise exception 'Sem permissão.'; end if;
+  if not exists (select 1 from profiles where id = p_user and role = 'aluno') then
+    raise exception 'Só dá para excluir contas de alunos.';
+  end if;
+  update solicitacoes set status = 'concluida', concluida_em = now() where user_id = p_user and status = 'aberta';
+  update solicitacoes set nome = 'Ex-aluno' where user_id = p_user;
+  delete from auth.users where id = p_user;   -- em cascata: perfil e todos os dados ligados a ele
+end $$;
+
 -- ============ SEGURANÇA (RLS) ============
 alter table public.profiles         enable row level security;
 alter table public.classes          enable row level security;
@@ -544,6 +599,7 @@ alter table public.ajustes          enable row level security;
 alter table public.habilidades      enable row level security;
 alter table public.avaliacoes       enable row level security;
 alter table public.avaliacao_itens  enable row level security;
+alter table public.solicitacoes     enable row level security;
 
 drop policy if exists perfil_ler on public.profiles;
 create policy perfil_ler on public.profiles for select to authenticated using (id = auth.uid() or is_gestor());
@@ -562,7 +618,7 @@ end $$;
 
 -- Tabelas em que o aluno só lê o que é dele e só o gestor altera.
 do $$ declare t text; begin
-  foreach t in array array['bookings','payments','matriculas','creditos','avaliacoes'] loop
+  foreach t in array array['bookings','payments','matriculas','creditos','avaliacoes','solicitacoes'] loop
     execute format('drop policy if exists %1$s_ler on public.%1$s', t);
     execute format('create policy %1$s_ler on public.%1$s for select to authenticated using (user_id = auth.uid() or is_gestor())', t);
     execute format('drop policy if exists %1$s_gestor on public.%1$s', t);
@@ -587,7 +643,9 @@ grant execute on function public.is_gestor(), public.agora_local(), public.nivel
   public.creditos_v(), public.dar_credito(uuid, text), public.reservar(uuid, date),
   public.desmarcar(uuid, date, uuid), public.cancelar_aula(uuid, date, text),
   public.marcar_presenca(uuid, date, uuid, boolean), public.salvar_avaliacao(uuid, text, jsonb),
-  public.criar_aluno(text, text, text, text), public.resetar_senha(uuid), public.senha_trocada()
+  public.criar_aluno(text, text, text, text), public.resetar_senha(uuid), public.senha_trocada(),
+  public.aceitar_termos(text), public.pedir_exclusao(), public.excluir_aluno(uuid)
   to authenticated;
-revoke execute on function public.lista(uuid, date), public.promove(uuid, date), public.credito_livre(public.creditos)
+revoke execute on function public.lista(uuid, date), public.promove(uuid, date), public.credito_livre(public.creditos),
+  public.handle_new_user(), public.trg_promove(), public.protege_perfil()
   from authenticated;

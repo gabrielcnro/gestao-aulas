@@ -1,7 +1,9 @@
-<!DOCTYPE html><html lang="pt-BR"><head><title>Gestão de Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;600&display=swap"><link rel="stylesheet" href="style.css"><script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script><script src="config.js"></script><script src="common.js"></script></head>
+<!DOCTYPE html><html lang="pt-BR"><head><title>Gestão de Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://chmvcmofmjgadcfotypi.supabase.co wss://chmvcmofmjgadcfotypi.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'">
+<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css"><link rel="stylesheet" href="style.css"><script src="vendor/supabase.js"></script><script src="config.js"></script><script src="common.js"></script></head>
 <body><div id="app"></div><div id="m"></div><div id="toast" hidden></div>
 <script>
-let P,tab='grade',ref=new Date(),classes=[],occ=[],alunos=[],mats=[],creds=[],habs=[],aj={prazo_horas:2,credito_dias:30},pays=[],avisos=[],busca='';
+let P,tab='grade',ref=new Date(),classes=[],occ=[],alunos=[],mats=[],creds=[],habs=[],aj={prazo_horas:2,credito_dias:30},pays=[],avisos=[],sols=[],busca='';
 let modal=null;   // {k:'aula',c,d} | {k:'aluno',id,aval:false} | {k:'convite',nome,email,tel}
 const ws=()=>add(ref,-ref.getDay());
 const nvSel=(name,v,attr='')=>`<select name="${name}" ${attr}>${NIVEIS.map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
@@ -17,9 +19,10 @@ async function load(){
   sb.from('matriculas').select('*'),
   sb.rpc('creditos_v'),
   sb.from('habilidades').select('*').order('ordem'),
-  sb.from('ajustes').select('*').eq('id',1).maybeSingle()]);
+  sb.from('ajustes').select('*').eq('id',1).maybeSingle(),
+  sb.from('solicitacoes').select('*').order('created_at',{ascending:false})]);
  const err=r.find(x=>x.error);if(err)toast(err.error.message);
- let a;[classes,occ,alunos,avisos,mats,creds,habs,a]=r.map(x=>x.data||[]);if(a&&a.id)aj=a;
+ let a;[classes,occ,alunos,avisos,mats,creds,habs,a,sols]=r.map(x=>x.data||[]);if(a&&a.id)aj=a;
  if(tab==='fin'){const{data}=await sb.from('payments').select('*,profiles(nome)').eq('ref_mes',mes+'-01');pays=data||[]}
  draw();if(modal)openModal();
 }
@@ -55,6 +58,11 @@ async function aulaModal(){
 }
 
 // ---------- Alunos ----------
+const abertos=()=>sols.filter(s=>s.status==='aberta'&&s.user_id);
+function pedidosAbertos(){
+ const ab=abertos();if(!ab.length)return '';
+ return `<div class="alerta"><b>Pedidos de exclusão de dados (LGPD)</b><small>O aluno pediu para apagar a conta. Atenda em até 15 dias.</small>${ab.map(s=>`<div class="row" style="margin:8px 0 0"><span>${esc(s.nome)} <span class="mu">· pedido em ${new Date(s.created_at).toLocaleDateString('pt-BR')}</span></span><span class="sp"></span><button class="g" data-al="${s.user_id}">Abrir ficha</button><button class="g d" data-ex="${s.user_id}">Excluir agora</button></div>`).join('')}</div>`;
+}
 function alunosV(){
  const lista=alunos.filter(a=>!busca||a.nome.toLowerCase().includes(busca.toLowerCase()));
  return `<div class="row"><h2>Alunos <span class="mu mono">${alunos.filter(a=>a.ativo).length} ativos</span></h2><span class="sp"></span><input id="busca" placeholder="Buscar aluno" value="${esc(busca)}"></div>
@@ -65,7 +73,7 @@ function alunosV(){
   <label>Nível<select name="nivel">${NIVEIS.map(n=>`<option ${n==='D'?'selected':''}>${n}</option>`).join('')}</select></label>
   <label class="span2">Turma fixa<select name="turma"><option value="">Sem turma por enquanto</option>${classes.filter(c=>c.ativa).map(c=>`<option value="${c.id}">${esc(turmaNome(c))}</option>`).join('')}</select></label>
   <div class="span2 row"><span class="mu">O aluno entra com a senha <b class="mono">123456</b> e cria a própria senha no 1º acesso.</span><span class="sp"></span><button class="b">Criar aluno</button></div>
- </form></details>`+lista.map(a=>{const ts=mats.filter(m=>m.user_id===a.id).map(m=>classes.find(c=>c.id===m.class_id)).filter(Boolean),n=credsDe(a.id).length;
+ </form></details>${pedidosAbertos()}`+lista.map(a=>{const ts=mats.filter(m=>m.user_id===a.id).map(m=>classes.find(c=>c.id===m.class_id)).filter(Boolean),n=credsDe(a.id).length;
   return `<div class="li${a.ativo?'':' off'}"><div><b>${esc(a.nome)} <span class="nv">${a.nivel}</span></b><small>${ts.length?ts.map(c=>`${DS[c.dia]} ${hm(c.ini)}`).join(', '):'sem turma'}${n?` · ${n} crédito${n>1?'s':''}`:''}${a.ativo?'':' · inativo'}</small></div><span class="sp"></span>${a.trocar_senha?'<span class="tag mid">1º acesso pendente</span>':''}<button class="g" data-al="${a.id}">Abrir</button></div>`}).join('')||'<p class="mu">Nenhum aluno encontrado. Os alunos aparecem aqui depois de criar conta no app do aluno.</p>';
 }
 
@@ -90,6 +98,7 @@ async function alunoModal(){
  <div class="row" style="margin-top:20px"><h3 style="margin:0">Evolução</h3><span class="sp"></span>${modal.aval?'':'<button class="b" data-av="1">Nova avaliação</button>'}</div>
  ${aval}
  ${(avs||[]).map((v,i)=>`<details class="li hist" ${i===0&&!modal.aval?'open':''}><summary><b>${br(v.data)}</b> <span class="mu">média ${media(v.avaliacao_itens)}</span></summary>${v.comentario?`<p>“${esc(v.comentario)}”</p>`:''}${porHab(v.avaliacao_itens,habs).map(it=>`<div class="row"><span>${it.foco?'🎯 ':''}${esc(hab(it.habilidade_id).nome)}${it.comentario?` <small style="display:inline">· ${esc(it.comentario)}</small>`:''}</span><span class="sp"></span>${dots(it.nota)}</div>`).join('')}<button class="g d" data-dav="${v.id}">Apagar avaliação</button></details>`).join('')||(modal.aval?'':'<p class="mu">Nenhuma avaliação ainda.</p>')}
+ <h3>Privacidade (LGPD)</h3><div class="li danger"><div><b>Excluir conta e dados</b><small>${abertos().some(x=>x.user_id===a.id)?'<b>Este aluno pediu a exclusão.</b> ':''}Apaga login, cadastro, turmas, presença, créditos e avaliações. Pagamentos ficam sem identificação. Não dá para desfazer.</small></div><span class="sp"></span><button class="g d" data-ex="${a.id}">Excluir</button></div>
  </div></div>`;
 }
 function conviteModal(){
@@ -103,20 +112,25 @@ const openModal=()=>modal.k==='aula'?aulaModal():modal.k==='convite'?conviteModa
 // ---------- Financeiro, avisos, ajustes ----------
 function fin(){
  const pago=pays.filter(p=>p.status==='pago').reduce((s,p)=>s+ +p.valor,0),pen=pays.filter(p=>p.status!=='pago').reduce((s,p)=>s+ +p.valor,0);
- return `<div class="row"><h2>Financeiro</h2><input type="month" id="mes" value="${mes}"><span class="sp"></span><button class="b" data-gen="1">Gerar cobranças do mês</button></div><p>Recebido <b>${money(pago)}</b>, pendente <b>${money(pen)}</b></p>`+(pays.map(p=>`<div class="li"><div><b>${esc(p.profiles?.nome)}</b><small>${money(p.valor)}</small></div><span class="sp"></span><span class="tag ${p.status==='pago'?'ok':'mid'}">${p.status}</span><button class="g" data-p="${p.id}|${p.status}">${p.status==='pago'?'Desfazer':'Marcar pago'}</button></div>`).join('')||'<p class="mu">Nenhuma cobrança neste mês. Defina a mensalidade de cada aluno e clique em "Gerar cobranças do mês".</p>');
+ return `<div class="row"><h2>Financeiro</h2><input type="month" id="mes" value="${mes}"><span class="sp"></span><button class="b" data-gen="1">Gerar cobranças do mês</button></div><p>Recebido <b>${money(pago)}</b>, pendente <b>${money(pen)}</b></p>`+(pays.map(p=>`<div class="li"><div><b>${esc(p.profiles?.nome||'Ex-aluno (dados excluídos)')}</b><small>${money(p.valor)}</small></div><span class="sp"></span><span class="tag ${p.status==='pago'?'ok':'mid'}">${p.status}</span><button class="g" data-p="${p.id}|${p.status}">${p.status==='pago'?'Desfazer':'Marcar pago'}</button></div>`).join('')||'<p class="mu">Nenhuma cobrança neste mês. Defina a mensalidade de cada aluno e clique em "Gerar cobranças do mês".</p>');
 }
 function avs(){
  return `<h2>Avisos</h2><form id="fa" class="row"><input name="titulo" placeholder="Título" required><input name="texto" placeholder="Mensagem para os alunos" required style="flex:1"><button class="b">Publicar</button></form>`+avisos.map(a=>`<div class="li"><div><b>${esc(a.titulo)}</b><small>${br(a.created_at.slice(0,10))}</small>${esc(a.texto)}</div><span class="sp"></span><button class="g d" data-da="${a.id}">Apagar</button></div>`).join('');
 }
 function ajustes(){
- return `<h2>Ajustes</h2><form id="fj" class="li" style="flex-wrap:wrap"><label class="chk">Desmarcar com reposição até <input type="number" name="prazo_horas" value="${aj.prazo_horas}" min="0" step="0.5" style="width:70px"> horas antes da aula</label><label class="chk">Crédito vale <input type="number" name="credito_dias" value="${aj.credito_dias}" min="1" style="width:70px"> dias</label><span class="sp"></span><button class="b">Salvar</button></form>
+ const E=CFG.ESCOLA||{},falta=['nome','documento','cidade','email'].filter(k=>!(E[k]||'').trim());
+ const fmt=t=>t?new Date(t).toLocaleDateString('pt-BR'):'';
+ return `${falta.length?`<div class="alerta"><b>Complete os dados da escola</b><small>Eles aparecem nos Termos de Uso e na Política de Privacidade. Falta: ${falta.join(', ')} (arquivo config.js).</small></div>`:''}<h2>Ajustes</h2><form id="fj" class="li" style="flex-wrap:wrap"><label class="chk">Desmarcar com reposição até <input type="number" name="prazo_horas" value="${aj.prazo_horas}" min="0" step="0.5" style="width:70px"> horas antes da aula</label><label class="chk">Crédito vale <input type="number" name="credito_dias" value="${aj.credito_dias}" min="1" style="width:70px"> dias</label><span class="sp"></span><button class="b">Salvar</button></form>
  <p class="mu">Níveis: A repõe em A, B, C e D · B em B, C e D · C em C e D · D só em D.</p>
  <h2 style="margin-top:28px">Golpes e táticas avaliados</h2>`+['Golpes','Táticas'].map(cat=>`<h3>${cat}</h3>`+habs.filter(h=>h.categoria===cat).map(h=>`<div class="li${h.ativa?'':' off'}"><input value="${esc(h.nome)}" data-hn="${h.id}" style="flex:1" aria-label="Nome"><button class="g" data-ha="${h.id}">${h.ativa?'Em uso':'Fora de uso'}</button></div>`).join('')).join('')+
- `<form id="fh" class="row" style="margin-top:12px"><input name="nome" placeholder="Novo golpe ou tática" required style="flex:1"><select name="categoria"><option>Golpes</option><option>Táticas</option></select><button class="b">Adicionar</button></form>`;
+ `<form id="fh" class="row" style="margin-top:12px"><input name="nome" placeholder="Novo golpe ou tática" required style="flex:1"><select name="categoria"><option>Golpes</option><option>Táticas</option></select><button class="b">Adicionar</button></form>
+ <h2 style="margin-top:28px">Privacidade (LGPD)</h2>
+ <div class="li"><div><b>Documentos</b><small>O aluno aceita os dois no primeiro acesso, e o aceite fica registrado com data.</small></div><span class="sp"></span><a class="g btn" href="termos.html" target="_blank">Termos de Uso</a><a class="g btn" href="privacidade.html" target="_blank">Política de Privacidade</a></div>
+ <h3>Pedidos dos alunos</h3>${sols.map(x=>`<div class="li"><div><b>Exclusão · ${esc(x.nome||'Ex-aluno')}</b><small>Pedido em ${fmt(x.created_at)}${x.concluida_em?' · atendido em '+fmt(x.concluida_em):''}</small></div><span class="sp"></span><span class="tag ${x.status==='aberta'?'mid':'ok'}">${x.status==='aberta'?'aberto':'atendido'}</span></div>`).join('')||'<p class="mu">Nenhum pedido até agora.</p>'}`;
 }
 
 function draw(){
- $('#app').innerHTML=`<header><span class="brand"><i></i>Gestão de Aulas</span>${[['grade','Grade'],['alunos','Alunos'],['fin','Financeiro'],['avisos','Avisos'],['aj','Ajustes']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}<button class="tab" onclick="sair()">Sair</button></header><main>${tab==='grade'?grade():tab==='alunos'?alunosV():tab==='fin'?fin():tab==='avisos'?avs():ajustes()}</main>`;
+ $('#app').innerHTML=`<header><span class="brand"><i></i>Gestão de Aulas</span>${[['grade','Grade'],['alunos',`Alunos${abertos().length?' •':''}`],['fin','Financeiro'],['avisos','Avisos'],['aj','Ajustes']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}<button class="tab" onclick="sair()">Sair</button></header><main>${tab==='grade'?grade():tab==='alunos'?alunosV():tab==='fin'?fin():tab==='avisos'?avs():ajustes()}<p class="legal foot">${LINKS_LEGAIS}</p></main>`;
 }
 
 const run=async(p,ok)=>{const{data,error}=await p;if(error){toast(error.message);return null}if(ok)toast(typeof ok==='function'?ok(data):ok);return data??true};
@@ -138,6 +152,7 @@ document.addEventListener('click',async e=>{
  else if(d.copy){await navigator.clipboard.writeText($('#cvtxt').textContent).then(()=>toast('Mensagem copiada.'),()=>toast('Não consegui copiar; selecione o texto e copie.'));return}
  else if(d.cv){const a=alunos.find(x=>x.id===d.cv);modal={k:'convite',nome:a.nome,email:a.email,tel:a.tel};openModal();return}
  else if(d.rs){const a=alunos.find(x=>x.id===d.rs);if(!confirm(`Voltar a senha de ${a.nome} para 123456? No próximo acesso ele cria uma senha nova.`))return;if(!await run(sb.rpc('resetar_senha',{p_user:a.id}),'Senha redefinida para 123456.'))return;modal={k:'convite',nome:a.nome,email:a.email,tel:a.tel}}
+ else if(d.ex){const a=alunos.find(x=>x.id===d.ex);if(!a)return;const t=prompt(`Excluir DEFINITIVAMENTE a conta e os dados de ${a.nome}?\n\nApaga login, cadastro, turmas, presença, créditos e avaliações. Pagamentos ficam sem identificação. Não dá para desfazer.\n\nPara confirmar, digite EXCLUIR:`);if((t||'').trim().toUpperCase()!=='EXCLUIR')return t===null?undefined:toast('Exclusão cancelada.');if(!await run(sb.rpc('excluir_aluno',{p_user:a.id}),'Conta e dados do aluno excluídos.'))return;modal=null;$('#m').innerHTML=''}
  else if(d.at){const a=alunos.find(x=>x.id===d.at);await run(sb.from('profiles').update({ativo:!a.ativo}).eq('id',a.id))}
  else if(d.mt){const c=$('#tm').value;if(!c)return;await run(sb.from('matriculas').insert({user_id:d.mt,class_id:c}),'Aluno colocado na turma.')}
  else if(d.rmm){if(!confirm('Tirar o aluno desta turma fixa?'))return;await run(sb.from('matriculas').delete().eq('id',d.rmm),'Aluno tirado da turma.')}
