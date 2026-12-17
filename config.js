@@ -8,7 +8,7 @@ window.CFG={PUSH_PUBLICA:'BPDyGT_6zXjf_EDhmgyZNDBmKdtpOrTkWvp5RTir8aiZZjwwcSGNlP
   cidade:'',      // cidade/UF
   email:'',       // e-mail para assuntos de privacidade e dados pessoais
   // Marca (aparece no topo do app e na tela de login)
-  marca:'Gabriel Canário',       // nome curto para o app (ex.: "Arena BT"); vazio = usa o nome acima
+  marca:'cnrxbt',       // nome curto para o app (ex.: "Arena BT"); vazio = usa o nome acima
   logo:'logo.png',        // arquivo da logo na pasta do app (ex.: "logo.png"); vazio = bolinha padrão
   cor:''          // cor de destaque em hexadecimal (ex.: "#c6ff3d"); vazio = verde-limão
  }};
