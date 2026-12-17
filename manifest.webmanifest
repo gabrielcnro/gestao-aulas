@@ -1,6 +1,6 @@
 {
-  "name": "Gabriel Canário Beach Tennis",
-  "short_name": "GC Beach Tennis",
+  "name": "cnrxbt",
+  "short_name": "cnrxbt",
   "start_url": "./aluno.html",
   "scope": "./",
   "display": "standalone",
