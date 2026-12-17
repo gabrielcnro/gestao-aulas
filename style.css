@@ -105,7 +105,7 @@ details.hist{display:block}
 details.hist summary{padding:0;border:0;font-weight:400;display:flex;gap:8px;align-items:baseline}
 details.hist .row{margin:6px 0}
 details.hist p{font-style:italic;margin:8px 0;color:#cbd5e1}
-.li.av{flex-wrap:wrap}.li.av b{flex:1 1 160px}
+.li.avl{flex-wrap:wrap}.li.avl b{flex:1 1 160px}
 
 /* formulário de novo aluno */
 details.novo{margin:4px 0 14px}
