@@ -32,9 +32,10 @@ function avisoCookies(){
 }
 document.addEventListener('DOMContentLoaded',avisoCookies);
 
-function authView(app,signup,done){
+function authView(app,signup,done,role){
+ const G=role==='gestor';
  let cad=false;
- const draw=()=>{app.innerHTML=`<form class="auth">${ESC.logo?`<img class="auth-logo" src="${esc(ESC.logo)}" alt="">`:'<i class="auth-ball"></i>'}<span class="kicker">${cad?'Novo aluno':esc(MARCA||'Beach Tennis')}</span><h1>${cad?'Criar conta':'Entrar'}</h1>${cad?'<input name="nome" placeholder="Nome completo" required autocomplete="name"><input name="tel" placeholder="WhatsApp" autocomplete="tel">':''}<input name="email" type="email" placeholder="E-mail" required autocomplete="email"><input name="senha" type="password" placeholder="${cad?`Senha (mínimo ${SENHA_MIN} caracteres)`:'Senha'}" ${cad?`minlength="${SENHA_MIN}"`:''} required autocomplete="${cad?'new-password':'current-password'}">${cad?aceiteHTML:''}<p class="err" id="err"></p><button class="b">${cad?'Criar conta':'Entrar'}</button>${!cad&&signup?'<p class="hint">Primeiro acesso? Entre com o e-mail cadastrado na escola e a senha inicial que você recebeu. Esqueceu a senha? Peça à escola para redefinir.</p>':''}${signup?`<button type="button" class="g" id="alt">${cad?'Já tenho conta':'Criar conta de aluno'}</button>`:''}<p class="legal">${LINKS_LEGAIS}</p></form>`;
+ const draw=()=>{app.innerHTML=`<form class="auth">${ESC.logo?`<img class="auth-logo" src="${esc(ESC.logo)}" alt="">`:'<i class="auth-ball"></i>'}<span class="kicker">${cad?'Novo aluno':esc(MARCA||'Beach Tennis')}</span>${G?'<span class="area-g">Área do gestor</span>':''}<h1>${cad?'Criar conta':G?'Entrar na gestão':'Entrar'}</h1>${cad?'<input name="nome" placeholder="Nome completo" required autocomplete="name"><input name="tel" placeholder="WhatsApp" autocomplete="tel">':''}<input name="email" type="email" placeholder="E-mail" required autocomplete="email"><input name="senha" type="password" placeholder="${cad?`Senha (mínimo ${SENHA_MIN} caracteres)`:'Senha'}" ${cad?`minlength="${SENHA_MIN}"`:''} required autocomplete="${cad?'new-password':'current-password'}">${cad?aceiteHTML:''}<p class="err" id="err"></p><button class="b">${cad?'Criar conta':'Entrar'}</button>${!cad&&signup?'<p class="hint">Primeiro acesso? Entre com o e-mail cadastrado na escola e a senha inicial que você recebeu. Esqueceu a senha? Peça à escola para redefinir.</p>':''}${signup?`<button type="button" class="g" id="alt">${cad?'Já tenho conta':'Criar conta de aluno'}</button>`:''}<p class="legal">${LINKS_LEGAIS}</p><a class="troca-area" href="${G?'aluno.html':'gestor.html'}">${G?'Sou aluno →':'Área do gestor →'}</a></form>`;
   if($('#alt'))$('#alt').onclick=()=>{cad=!cad;draw()};
   $('form').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('.b');
    if(cad){const w=senhaFraca(f.senha);if(w)return $('#err').textContent=w}
@@ -62,7 +63,7 @@ function termosView(app,p){
 async function boot(app,{role,signup}){
  if(!sb){app.innerHTML=`<div class="auth"><h1>Falta configurar</h1><p>Preencha a URL e a chave <b>anon public</b> do Supabase no arquivo <code>config.js</code> (veja o LEIA-ME).</p></div>`;return null}
  const {data:{session}}=await sb.auth.getSession();
- if(!session){authView(app,signup,()=>location.reload());return null}
+ if(!session){authView(app,signup,()=>location.reload(),role);return null}
  const {data:p,error}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
  if(!p){app.innerHTML=`<div class="auth"><h1>Perfil não encontrado</h1><p>${esc(error?.message||'')}</p><p>Confira se o <code>schema.sql</code> foi rodado no Supabase.</p><button class="b" onclick="sair()">Sair</button></div>`;return null}
  if(p.trocar_senha){novaSenhaView(app,p);return null}

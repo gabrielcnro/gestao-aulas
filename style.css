@@ -313,3 +313,9 @@ tr.eu td{background:var(--acg)}tr.eu td:nth-child(2){font-weight:700;color:var(-
 .row.eu{color:var(--ac);font-weight:700}
 @media (max-width:560px){.jogo{grid-template-columns:1fr;text-align:center;gap:4px}.jogo .lado.lb{text-align:center}.pl{justify-content:center}.podio{grid-template-columns:1fr}}
 table.tt{margin:0}
+
+/* ---------- Área do gestor x aluno ---------- */
+.area-g{align-self:center;font:700 11px var(--fm);letter-spacing:.14em;text-transform:uppercase;color:#0b0f14;background:var(--ac);padding:5px 12px;border-radius:999px}
+.troca-area{text-align:center;font-size:13px;color:var(--mu);margin-top:4px}
+.troca-area:hover{color:var(--ac)}
+a.ir-g{display:flex;flex-direction:column;text-decoration:none;color:inherit;margin:4px 0 14px}

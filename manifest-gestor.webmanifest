@@ -1,0 +1,29 @@
+{
+  "name": "cnrxbt Gestão",
+  "short_name": "cnrxbt gestão",
+  "start_url": "./gestor.html",
+  "scope": "./gestor.html",
+  "display": "standalone",
+  "background_color": "#07090d",
+  "theme_color": "#07090d",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "icons/g-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/g-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/g-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "id": "./gestor.html"
+}
