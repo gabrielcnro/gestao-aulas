@@ -413,6 +413,15 @@ begin
   if u <> auth.uid() and not g then raise exception 'Sem permissão.'; end if;
   select * into c from classes where id = p_class for update;
   if not found then raise exception 'Aula não encontrada.'; end if;
+  -- mesmas regras de data da marcação: só aulas reais da turma (evita gerar créditos com datas inventadas)
+  if not c.ativa then raise exception 'Aula indisponível.'; end if;
+  if extract(dow from p_date)::int <> c.dia then raise exception 'Essa aula não acontece nesse dia.'; end if;
+  if exists (select 1 from aulas_canceladas a where a.class_id = p_class and a.aula_date = p_date) then
+    raise exception 'Essa aula foi cancelada pela escola.';
+  end if;
+  if not g and p_date > agora_local()::date + 30 then
+    raise exception 'Só dá para desmarcar aulas dos próximos 30 dias.';
+  end if;
   select l.* into cur from lista(p_class, p_date) l where l.user_id = u;
   if not found or cur.status = 'cancelado' then raise exception 'Você não está nessa aula.'; end if;
   inicio := p_date + c.ini;
