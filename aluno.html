@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="pt-BR"><head><title>Minhas Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://chmvcmofmjgadcfotypi.supabase.co wss://chmvcmofmjgadcfotypi.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'">
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon-32.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="cnrxbt"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css?v=20261217c"><link rel="stylesheet" href="style.css?v=20261217c"><script src="vendor/supabase.js?v=20261217c"></script><script src="config.js?v=20261217c"></script><script src="common.js?v=20261217c"></script></head>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon-32.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="cnrxbt"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css?v=20261217d"><link rel="stylesheet" href="style.css?v=20261217d"><script src="vendor/supabase.js?v=20261217d"></script><script src="config.js?v=20261217d"></script><script src="common.js?v=20261217d"></script></head>
 <body><div id="app"></div><div id="toast" hidden></div>
 <script>
 let P,sol=null,tab=location.hash==='#torneios'?'torneios':'inicio',torneios=[],tdet=null,tdados=null,escolha=null,rk={ano:new Date().getFullYear(),cat:null},rkData=[],pushSt=null,soNivel=false,classes=[],occ=[],mine=[],creds=[],avisos=[],pay=null,aj={prazo_horas:2,credito_dias:30},habs=[],avals=[],mats=[];
@@ -167,8 +167,14 @@ function evolucao(){
 
 function draw(){
  const ok=pay&&pay.status==='pago';
- $('#app').innerHTML=`<header>${marcaHTML('Minhas Aulas')}<nav class="tabs">${[['inicio','Início'],['aulas','Aulas'],['torneios','Torneios'],['minhas','Minhas'],['evo','Evolução'],['avisos','Avisos'],['conta','Conta']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}</nav></header>
- <main><div class="row"><h2>Olá, ${esc(P.nome.split(' ')[0])}</h2><span class="nv big" title="Seu nível">Nível ${P.nivel}</span><span class="sp"></span>${pay?`<span class="tag ${ok?'ok':'mid'}">${ok?'mensalidade em dia':'mensalidade de '+money(pay.valor)+' pendente'}</span>`:''}<button class="g" onclick="sair()">Sair</button></div>
+ const kv='av_visto_'+P.id,visto=localStorage.getItem(kv)||'';
+ const novos=tab==='avisos'?0:avisos.filter(a=>a.created_at>visto).length;
+ if(tab==='avisos'&&avisos.length)localStorage.setItem(kv,avisos.reduce((m,a)=>a.created_at>m?a.created_at:m,visto));
+ $('#app').innerHTML=navHTML({sub:'Minhas Aulas',tab,nome:P.nome,email:P.email,
+  itens:[['inicio','Início'],['aulas','Aulas',livres().length],['torneios','Torneios'],['minhas','Minhas aulas'],['evo','Evolução'],['avisos','Avisos',novos],['conta','Conta']],
+  fixos:['inicio','aulas','torneios','evo'],desk:['inicio','aulas','torneios','minhas','evo','avisos'],
+  extra:`<button class="mi" data-t="conta">${ico('conta')}Minha conta</button>`})+`
+ <main><div class="row"><h2>Olá, ${esc(P.nome.split(' ')[0])}</h2><span class="nv big" title="Seu nível">Nível ${P.nivel}</span><span class="sp"></span>${pay?`<span class="tag ${ok?'ok':'mid'}">${ok?'mensalidade em dia':'mensalidade de '+money(pay.valor)+' pendente'}</span>`:''}</div>
  ${tab==='inicio'?inicioV():tab==='aulas'?aulas():tab==='torneios'?torneiosV():tab==='minhas'?minhas():tab==='evo'?evolucao():tab==='conta'?conta():avisos.map(a=>`<div class="li"><div><b>${esc(a.titulo)}</b><small>${br(a.created_at.slice(0,10))}</small><div>${esc(a.texto)}</div></div></div>`).join('')||'<p class="mu">Sem avisos por enquanto.</p>'}<p class="legal foot">${LINKS_LEGAIS}</p></main>`;
 }
 

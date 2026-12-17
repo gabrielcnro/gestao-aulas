@@ -139,7 +139,6 @@ pre.convite{white-space:pre-wrap;font:13px/1.55 var(--fm);background:var(--bg);b
  .li{flex-wrap:wrap}
  .li>div{flex:1 1 60%}
  h2{font-size:21px}
- .tab{padding:6px 9px;font-size:12px}
  .grid-form{grid-template-columns:1fr}
 }
 
@@ -235,14 +234,42 @@ button.li.aula-h:hover{border-color:var(--ln2)}
 @media (max-width:760px){.tiles{grid-template-columns:1fr 1fr}.cols,.charts{grid-template-columns:1fr}}
 @media (max-width:560px){.brand img{height:24px}.brand .bn{font-size:15px}.cd{font-size:28px}.hero h2{font-size:24px}}
 
-/* menu em uma linha que desliza no celular */
-nav.tabs{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
+/* ---------- Barra de navegação ---------- */
+nav.tabs{display:flex;gap:2px;align-items:center;margin-right:6px}
+.tab{position:relative;display:inline-flex;align-items:center;gap:7px;padding:9px 11px;border-radius:9px;color:var(--mu)}
+.tab svg{width:17px;height:17px;flex:none;opacity:.85}
+.tab.on{color:var(--tx);background:none;box-shadow:none}
+.tab.on svg{color:var(--ac);opacity:1}
+.tab.on::after{content:"";position:absolute;left:11px;right:11px;bottom:1px;height:2px;border-radius:2px;background:var(--ac);box-shadow:0 0 10px rgba(198,255,61,.55)}
+.bd{display:inline-block;min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--ac);color:#000;font:700 10px/17px var(--fm);text-align:center;letter-spacing:0}
+.avw{position:relative;flex:none}
+.av{width:36px;height:36px;border-radius:50%;border:1px solid var(--ln2);background:linear-gradient(140deg,var(--s3),var(--s1));color:var(--ac);font:700 13px var(--fd);letter-spacing:.02em;cursor:pointer;display:grid;place-items:center;padding:0}
+.av:hover,.av[aria-expanded="true"]{border-color:var(--ac);box-shadow:0 0 0 3px var(--acg)}
+.menu{position:absolute;right:0;top:46px;min-width:230px;background:var(--s1);border:1px solid var(--ln2);border-radius:var(--r);padding:6px;box-shadow:0 18px 40px rgba(0,0,0,.55);z-index:20}
+.menu[hidden],.sheet[hidden]{display:none}
+.mh{padding:10px 12px 12px;border-bottom:1px solid var(--ln);margin-bottom:6px;display:flex;flex-direction:column}
+.mh small{color:var(--mu);font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+.mi{display:flex;align-items:center;gap:12px;width:100%;padding:11px 12px;border:0;border-radius:10px;background:none;color:var(--tx);font:500 14px var(--ft);cursor:pointer;text-align:left}
+.mi svg{width:19px;height:19px;color:var(--mu);flex:none}
+.mi:hover{background:var(--s2)}
+.mi.on{background:var(--acg)}.mi.on svg{color:var(--ac)}
+.mi .bd{margin-left:auto}
+.bbar,.sheet{display:none}
 @media (max-width:760px){
- header{gap:8px;padding-bottom:8px}
- header .brand{flex:1 1 100%}
- nav.tabs{flex:1 1 100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px;-webkit-overflow-scrolling:touch}
- nav.tabs::-webkit-scrollbar{display:none}
- nav.tabs .tab{flex:none}
+ header{flex-wrap:nowrap;gap:10px}
+ header .brand{flex:1 1 auto;min-width:0}
+ nav.tabs{display:none}
+ .bbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:15;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:rgba(7,9,13,.9);backdrop-filter:blur(16px) saturate(140%);-webkit-backdrop-filter:blur(16px) saturate(140%);border-top:1px solid var(--ln)}
+ .bbar button{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px 4px;border:0;background:none;color:var(--mu);font:500 10.5px var(--ft);cursor:pointer;-webkit-tap-highlight-color:transparent}
+ .bbar svg{width:23px;height:23px}
+ .bbar button.on{color:var(--tx)}
+ .bbar button.on svg{color:var(--ac);filter:drop-shadow(0 0 6px rgba(198,255,61,.5))}
+ .bbar button.on::before{content:"";position:absolute;top:-6px;width:26px;height:3px;border-radius:0 0 3px 3px;background:var(--ac)}
+ .bbar .bd{position:absolute;top:1px;left:calc(50% + 6px);border:2px solid var(--bg);height:19px;line-height:15px}
+ .sheet{display:block;position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:16;background:var(--s1);border:1px solid var(--ln2);border-radius:18px;padding:8px;box-shadow:0 -10px 40px rgba(0,0,0,.6)}
+ .sheet .mi{padding:14px}
+ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ #toast{bottom:calc(86px + env(safe-area-inset-bottom))}
 }
 
 /* ---------- Torneios ---------- */

@@ -211,3 +211,46 @@ function torneioHTML(t,d,{gestor=false,eu=null}={}){
  return h;
 }
 const rankingHTML=(rk,eu)=>rk.length?`<div class="tbl-w"><table class="tbl tt"><tr><th>#</th><th>Jogador</th><th>Torneios</th><th>Pontos</th></tr>${rk.map((r,k)=>`<tr class="${r.user_id===eu?'eu':''}"><td class="mono">${k===0?'🥇':k===1?'🥈':k===2?'🥉':k+1}</td><td>${esc(r.nome)} <span class="nv">${r.nivel}</span></td><td class="mono">${r.torneios}</td><td class="mono"><b>${r.pontos}</b></td></tr>`).join('')}</table></div>`:'<p class="mu">Ainda não há pontos nesta categoria neste ano.</p>';
+
+// ---------- Barra de navegação (abas com ícones, barra inferior no celular, avatar) ----------
+const ICO={
+ inicio:'<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/>',
+ aulas:'<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
+ minhas:'<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/><path d="m9 15 2 2 4-4"/>',
+ torneios:'<path d="M8 3.5h8V9a4 4 0 0 1-8 0z"/><path d="M8 5.5H5a3 3 0 0 0 3.2 4.4M16 5.5h3a3 3 0 0 1-3.2 4.4"/><path d="M12 13v4M8.5 21h7M10 17h4v4h-4z"/>',
+ evo:'<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+ avisos:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+ conta:'<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+ painel:'<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+ grade:'<rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h.01M12 13.5h.01M16.5 13.5h.01M7.5 17h.01M12 17h.01"/>',
+ alunos:'<circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M16 4.1a4 4 0 0 1 0 7.8M22 21a7 7 0 0 0-4-6.3"/>',
+ fin:'<rect x="3" y="6" width="18" height="14" rx="2"/><path d="M3 10.5h18M16 15h2"/><path d="M6 6V5a2 2 0 0 1 2-2h9"/>',
+ aj:'<path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/>',
+ mais:'<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+ sair:'<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/>'
+};
+const ico=k=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICO[k]||''}</svg>`;
+const badge=n=>n>0?`<b class="bd">${n>9?'9+':n}</b>`:'';
+// itens: [chave, nome, contador]; fixos: chaves da barra inferior; extra: botões do menu do avatar
+function navHTML({sub,itens,tab,fixos,nome,email,desk,extra=''}){
+ const it=k=>itens.find(i=>i[0]===k);
+ const mais=itens.filter(i=>!fixos.includes(i[0]));
+ const nMais=mais.reduce((s,i)=>s+(i[2]||0),0),noMais=mais.some(i=>i[0]===tab);
+ const ini=(nome||'?').trim().split(/\s+/).map(p=>p[0]).slice(0,2).join('').toUpperCase();
+ return `<header>${marcaHTML(sub)}
+ <nav class="tabs" aria-label="Seções">${itens.filter(i=>desk.includes(i[0])).map(([k,t,n])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}"${tab===k?' aria-current="page"':''}>${ico(k)}<span>${t}</span>${badge(n)}</button>`).join('')}</nav>
+ <div class="avw"><button class="av" data-menu aria-haspopup="true" aria-expanded="false" title="${esc(nome||'')}">${esc(ini)}</button>
+  <div class="menu" hidden><div class="mh"><b>${esc(nome||'')}</b><small>${esc(email||'')}</small></div>${extra}<button class="mi" onclick="sair()">${ico('sair')}Sair</button></div></div></header>
+ <nav class="bbar" aria-label="Seções">${fixos.map(k=>{const[,t,n]=it(k);return `<button class="${tab===k?'on':''}" data-t="${k}">${ico(k)}<span>${t}</span>${badge(n)}</button>`}).join('')}<button class="${noMais?'on':''}" data-mais aria-expanded="false">${ico('mais')}<span>Mais</span>${badge(nMais)}</button></nav>
+ <div class="sheet" hidden>${mais.map(([k,t,n])=>`<button class="mi ${tab===k?'on':''}" data-t="${k}">${ico(k)}<span>${t}</span>${badge(n)}</button>`).join('')}</div>`;
+}
+document.addEventListener('click',e=>{
+ const m=document.querySelector('.menu'),s=document.querySelector('.sheet');
+ const bm=e.target.closest('[data-menu]'),bs=e.target.closest('[data-mais]');
+ if(bm||bs){e.stopImmediatePropagation();const el=bm?m:s,o=bm?s:m;
+  if(o)o.hidden=true;el.hidden=!el.hidden;
+  document.querySelectorAll('[data-menu],[data-mais]').forEach(b=>b.setAttribute('aria-expanded',String(b===(bm||bs)&&!el.hidden)));return}
+ if(m&&!m.hidden&&!e.target.closest('.menu'))m.hidden=true;
+ if(s&&!s.hidden&&!e.target.closest('.sheet'))s.hidden=true;
+},true);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelectorAll('.menu,.sheet').forEach(x=>x.hidden=true)});
