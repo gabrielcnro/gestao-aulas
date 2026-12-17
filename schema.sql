@@ -649,3 +649,349 @@ grant execute on function public.is_gestor(), public.agora_local(), public.nivel
 revoke execute on function public.lista(uuid, date), public.promove(uuid, date), public.credito_livre(public.creditos),
   public.handle_new_user(), public.trg_promove(), public.protege_perfil()
   from authenticated;
+
+-- =====================================================================
+-- TORNEIOS (Rei/Rainha da praia, Super 8 e grupos + mata-mata) e RANKING
+-- =====================================================================
+create table if not exists public.torneios (
+  id uuid primary key default gen_random_uuid(),
+  nome text not null,
+  data date not null,
+  local text,
+  categoria text not null default 'Livre' check (categoria in ('A','B','C','D','Livre')),
+  formato text not null check (formato in ('rei','super8','grupos')),
+  duplas text not null default 'aluno' check (duplas in ('aluno','sorteio')),   -- só vale para 'grupos'
+  ranking boolean not null default true,
+  vagas int check (vagas > 0),                 -- jogadores (rei/super8: sempre 8) ou duplas (grupos)
+  inscricoes_ate date,
+  taxa numeric(10,2) not null default 0,
+  regras text,
+  status text not null default 'inscricoes' check (status in ('inscricoes','andamento','encerrado')),
+  created_at timestamptz not null default now()
+);
+-- Uma linha por jogador (rei/super8) ou por dupla (grupos). j2 vazio = dupla ainda sem parceiro.
+create table if not exists public.torneio_inscricoes (
+  id uuid primary key default gen_random_uuid(),
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  j1 uuid not null references public.profiles(id) on delete cascade,
+  j2 uuid references public.profiles(id) on delete set null,
+  grupo int,
+  colocacao int,
+  pontos int not null default 0,
+  created_at timestamptz not null default now(),
+  check (j2 is null or j2 <> j1)
+);
+create index if not exists torneio_inscricoes_t on public.torneio_inscricoes (torneio_id);
+create table if not exists public.torneio_jogos (
+  id uuid primary key default gen_random_uuid(),
+  torneio_id uuid not null references public.torneios(id) on delete cascade,
+  fase text not null,                          -- 'grupo' ou 'mata'
+  grupo int,
+  rodada int not null default 1,               -- no mata-mata: 1 = 1ª fase ... última = final
+  ordem int not null default 0,
+  a1 uuid references public.profiles(id) on delete set null,   -- rei/super8: jogadores de cada lado
+  a2 uuid references public.profiles(id) on delete set null,
+  b1 uuid references public.profiles(id) on delete set null,
+  b2 uuid references public.profiles(id) on delete set null,
+  insc_a uuid references public.torneio_inscricoes(id) on delete set null,   -- grupos: duplas de cada lado
+  insc_b uuid references public.torneio_inscricoes(id) on delete set null,
+  placar_a int check (placar_a between 0 and 99),
+  placar_b int check (placar_b between 0 and 99),
+  created_at timestamptz not null default now()
+);
+create index if not exists torneio_jogos_t on public.torneio_jogos (torneio_id);
+
+alter table public.torneios           enable row level security;
+alter table public.torneio_inscricoes enable row level security;
+alter table public.torneio_jogos      enable row level security;
+do $$ declare t text; begin
+  foreach t in array array['torneios','torneio_jogos'] loop
+    execute format('drop policy if exists %1$s_ler on public.%1$s', t);
+    execute format('create policy %1$s_ler on public.%1$s for select to authenticated using (true)', t);
+    execute format('drop policy if exists %1$s_gestor on public.%1$s', t);
+    execute format('create policy %1$s_gestor on public.%1$s for all to authenticated using (is_gestor()) with check (is_gestor())', t);
+  end loop;
+end $$;
+drop policy if exists torneio_inscricoes_ler on public.torneio_inscricoes;
+create policy torneio_inscricoes_ler on public.torneio_inscricoes for select to authenticated using (j1 = auth.uid() or j2 = auth.uid() or is_gestor());
+drop policy if exists torneio_inscricoes_gestor on public.torneio_inscricoes;
+create policy torneio_inscricoes_gestor on public.torneio_inscricoes for all to authenticated using (is_gestor()) with check (is_gestor());
+
+-- Quem pode jogar uma categoria: o próprio nível ou acima dele (jogar "para cima"). Livre: todos.
+create or replace function public.pode_torneio(p_nivel text, p_categoria text) returns boolean
+language sql immutable set search_path = '' as $$
+  select p_categoria = 'Livre' or position(p_categoria in 'DCBA') >= position(p_nivel in 'DCBA');
+$$;
+
+-- Dados de um torneio com os nomes dos jogadores (o aluno não lê o perfil dos colegas direto).
+create or replace function public.torneio_dados(p_torneio uuid) returns jsonb
+language sql stable security definer set search_path = public as $$
+  select jsonb_build_object(
+    'inscricoes', coalesce((select jsonb_agg(jsonb_build_object('id',i.id,'j1',i.j1,'j1_nome',p1.nome,'j1_nivel',p1.nivel,
+        'j2',i.j2,'j2_nome',p2.nome,'j2_nivel',p2.nivel,'grupo',i.grupo,'colocacao',i.colocacao,'pontos',i.pontos) order by i.created_at)
+      from torneio_inscricoes i join profiles p1 on p1.id = i.j1 left join profiles p2 on p2.id = i.j2
+      where i.torneio_id = p_torneio), '[]'::jsonb),
+    'jogos', coalesce((select jsonb_agg(to_jsonb(j) order by j.fase desc, j.grupo, j.rodada, j.ordem)
+      from torneio_jogos j where j.torneio_id = p_torneio), '[]'::jsonb))
+  where auth.uid() is not null;
+$$;
+
+-- Colegas que podem ser parceiros (ativos, da categoria e ainda não inscritos).
+create or replace function public.parceiros_possiveis(p_torneio uuid) returns table (id uuid, nome text, nivel text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.nome, p.nivel from profiles p, torneios t
+  where t.id = p_torneio and p.role = 'aluno' and p.ativo and p.id <> auth.uid()
+    and pode_torneio(p.nivel, t.categoria)
+    and not exists (select 1 from torneio_inscricoes i where i.torneio_id = t.id and (i.j1 = p.id or i.j2 = p.id))
+  order by p.nome;
+$$;
+
+create or replace function public.inscrever_torneio(p_torneio uuid, p_parceiro uuid default null) returns text
+language plpgsql security definer set search_path = public as $$
+declare t torneios; eu profiles; par profiles; n int;
+begin
+  select * into t from torneios where id = p_torneio for update;
+  if not found then raise exception 'Torneio não encontrado.'; end if;
+  if t.status <> 'inscricoes' then raise exception 'As inscrições deste torneio estão encerradas.'; end if;
+  if t.inscricoes_ate is not null and agora_local()::date > t.inscricoes_ate then raise exception 'O prazo de inscrição terminou.'; end if;
+  select * into eu from profiles where id = auth.uid();
+  if eu.role <> 'aluno' or not eu.ativo then raise exception 'Só alunos ativos podem se inscrever.'; end if;
+  if not pode_torneio(eu.nivel, t.categoria) then raise exception 'Este torneio é da categoria % e seu nível é %. Você pode jogar a sua categoria ou as acima dela.', t.categoria, eu.nivel; end if;
+  if exists (select 1 from torneio_inscricoes where torneio_id = t.id and (j1 = eu.id or j2 = eu.id)) then raise exception 'Você já está inscrito neste torneio.'; end if;
+  select count(*) into n from torneio_inscricoes where torneio_id = t.id;
+  if t.vagas is not null and n >= t.vagas then raise exception 'As vagas deste torneio acabaram.'; end if;
+  if t.formato = 'super8' and n >= 8 then raise exception 'O Super 8 já tem os 8 jogadores.'; end if;
+  if t.formato <> 'grupos' or t.duplas = 'sorteio' then p_parceiro := null; end if;
+  if p_parceiro is not null then
+    select * into par from profiles where id = p_parceiro;
+    if not found or par.role <> 'aluno' or not par.ativo then raise exception 'Parceiro não encontrado.'; end if;
+    if not pode_torneio(par.nivel, t.categoria) then raise exception 'Seu parceiro não pode jogar a categoria %.', t.categoria; end if;
+    if exists (select 1 from torneio_inscricoes where torneio_id = t.id and (j1 = par.id or j2 = par.id)) then raise exception 'Seu parceiro já está inscrito neste torneio.'; end if;
+  end if;
+  insert into torneio_inscricoes (torneio_id, j1, j2) values (t.id, eu.id, p_parceiro);
+  return case when p_parceiro is not null then 'dupla' when t.formato = 'grupos' then 'sem_parceiro' else 'ok' end;
+end $$;
+
+create or replace function public.sair_torneio(p_torneio uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare i torneio_inscricoes;
+begin
+  if not exists (select 1 from torneios where id = p_torneio and status = 'inscricoes') then raise exception 'O torneio já começou; fale com a organização.'; end if;
+  select * into i from torneio_inscricoes where torneio_id = p_torneio and (j1 = auth.uid() or j2 = auth.uid());
+  if not found then raise exception 'Você não está inscrito.'; end if;
+  if i.j2 = auth.uid() then update torneio_inscricoes set j2 = null where id = i.id;          -- parceiro continua, sem dupla
+  elsif i.j2 is not null then update torneio_inscricoes set j1 = i.j2, j2 = null where id = i.id;
+  else delete from torneio_inscricoes where id = i.id; end if;
+end $$;
+
+-- Lista de torneios com o número de inscritos e a inscrição de quem está vendo.
+create or replace function public.torneios_lista()
+returns table (id uuid, nome text, data date, local text, categoria text, formato text, duplas text, ranking boolean, vagas int,
+  inscricoes_ate date, taxa numeric, regras text, status text, inscritos bigint, minha jsonb)
+language sql stable security definer set search_path = public as $$
+  select t.id, t.nome, t.data, t.local, t.categoria, t.formato, t.duplas, t.ranking, t.vagas, t.inscricoes_ate, t.taxa, t.regras, t.status,
+    (select count(*) from torneio_inscricoes i where i.torneio_id = t.id),
+    (select jsonb_build_object('id', i.id, 'parceiro', case when i.j1 = auth.uid() then p2.nome else p1.nome end,
+        'colocacao', i.colocacao, 'pontos', i.pontos, 'grupo', i.grupo)
+       from torneio_inscricoes i join profiles p1 on p1.id = i.j1 left join profiles p2 on p2.id = i.j2
+       where i.torneio_id = t.id and (i.j1 = auth.uid() or i.j2 = auth.uid()))
+  from torneios t where auth.uid() is not null
+  order by t.data desc, t.created_at desc;
+$$;
+
+-- Ranking do ano numa categoria: soma dos pontos dos torneios encerrados que valem ranking.
+create or replace function public.ranking(p_ano int, p_categoria text)
+returns table (user_id uuid, nome text, nivel text, pontos bigint, torneios bigint)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.nome, p.nivel, sum(x.pontos), count(*)
+  from (select i.j1 u, i.pontos from torneio_inscricoes i join torneios t on t.id = i.torneio_id
+          where t.ranking and t.status = 'encerrado' and t.categoria = p_categoria and extract(year from t.data) = p_ano
+        union all
+        select i.j2, i.pontos from torneio_inscricoes i join torneios t on t.id = i.torneio_id
+          where i.j2 is not null and t.ranking and t.status = 'encerrado' and t.categoria = p_categoria and extract(year from t.data) = p_ano) x
+  join profiles p on p.id = x.u
+  where auth.uid() is not null
+  group by p.id, p.nome, p.nivel
+  order by 4 desc, 2;
+$$;
+
+-- =====================================================================
+-- NOTIFICAÇÕES NO CELULAR (Web Push)
+-- O app guarda a "inscrição" do aparelho; os avisos entram numa fila; a cada minuto o banco
+-- chama a função "push" do Supabase, que envia o que está na fila.
+-- =====================================================================
+create table if not exists public.push_inscricoes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  endpoint text not null unique,
+  p256dh text not null,
+  auth text not null,
+  created_at timestamptz not null default now()
+);
+create table if not exists public.notificacoes (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  titulo text not null,
+  corpo text not null,
+  url text,
+  chave text unique,                           -- evita mandar o mesmo lembrete duas vezes
+  created_at timestamptz not null default now(),
+  enviado_em timestamptz
+);
+create index if not exists notificacoes_pendentes on public.notificacoes (created_at) where enviado_em is null;
+alter table public.push_inscricoes enable row level security;
+alter table public.notificacoes    enable row level security;
+drop policy if exists push_proprio on public.push_inscricoes;
+create policy push_proprio on public.push_inscricoes for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+drop policy if exists notificacoes_ler on public.notificacoes;
+create policy notificacoes_ler on public.notificacoes for select to authenticated using (user_id = auth.uid());
+
+-- Configuração interna (endereço da função e senha do agendador). Fora do schema público: o app não enxerga.
+create schema if not exists privado;
+revoke all on schema privado from public, anon, authenticated;
+create table if not exists privado.config (k text primary key, v text not null);
+
+-- Coloca uma notificação na fila só para quem ativou os lembretes.
+create or replace function public.notificar(p_user uuid, p_titulo text, p_corpo text, p_url text default null, p_chave text default null)
+returns void language sql security definer set search_path = public as $$
+  insert into notificacoes (user_id, titulo, corpo, url, chave)
+  select p_user, p_titulo, p_corpo, coalesce(p_url, 'aluno.html'), p_chave
+  where exists (select 1 from push_inscricoes s where s.user_id = p_user)
+  on conflict (chave) do nothing;
+$$;
+
+-- Lembretes agendados: aula de amanhã (a partir das 18h) e crédito que vence em 3 dias (a partir das 10h).
+create or replace function public.gerar_lembretes() returns int
+language plpgsql security definer set search_path = public as $$
+declare agora timestamp := agora_local(); amanha date := agora_local()::date + 1; r record; aj ajustes; n int := 0;
+begin
+  select * into aj from ajustes where id = 1;
+  if agora::time >= '18:00' then
+    for r in
+      select l.user_id, c.id cid, c.nome, c.ini from classes c cross join lateral lista(c.id, amanha) l
+      where c.ativa and c.dia = extract(dow from amanha)::int and l.status = 'confirmado'
+        and not exists (select 1 from aulas_canceladas ac where ac.class_id = c.id and ac.aula_date = amanha)
+        and exists (select 1 from push_inscricoes s where s.user_id = l.user_id)
+    loop
+      perform notificar(r.user_id, '🎾 Aula amanhã às ' || to_char(r.ini, 'HH24:MI'),
+        r.nome || '. Não vai poder ir? Desmarque até ' || to_char(amanha + r.ini - make_interval(mins => (aj.prazo_horas * 60)::int), 'HH24:MI "de" DD/MM')
+        || ' e ganhe 1 reposição.', 'aluno.html', 'aula:' || r.cid || ':' || amanha || ':' || r.user_id);
+      n := n + 1;
+    end loop;
+  end if;
+  if agora::time >= '10:00' then
+    for r in select c.id, c.user_id from creditos c
+      where c.expira_em = agora::date + 3 and credito_livre(c) and exists (select 1 from push_inscricoes s where s.user_id = c.user_id)
+    loop
+      perform notificar(r.user_id, '⏳ Seu crédito vence em 3 dias', 'Use para repor uma aula de uma turma do seu nível antes de vencer.', 'aluno.html', 'cred:' || r.id);
+      n := n + 1;
+    end loop;
+  end if;
+  return n;
+end $$;
+
+-- Chamado pelo agendador a cada minuto: gera lembretes e, se houver fila, aciona a função de envio.
+create or replace function public.disparar_notificacoes() returns void
+language plpgsql security definer set search_path = public as $$
+declare u text; s text;
+begin
+  perform gerar_lembretes();
+  if not exists (select 1 from notificacoes where enviado_em is null and created_at > now() - interval '1 day') then return; end if;
+  select v into u from privado.config where k = 'push_url';
+  select v into s from privado.config where k = 'push_segredo';
+  if u is null or s is null then return; end if;
+  perform net.http_post(url := u, headers := jsonb_build_object('Content-Type','application/json','x-segredo',s), body := '{}'::jsonb);
+end $$;
+
+-- Usada só pela função de envio (chave de serviço): entrega a fila com os aparelhos e marca como enviada.
+create or replace function public.pegar_fila() returns table (id bigint, titulo text, corpo text, url text, push_id uuid, endpoint text, p256dh text, auth text)
+language sql security definer set search_path = public as $$
+  with f as (update notificacoes n set enviado_em = now()
+             where n.enviado_em is null and n.created_at > now() - interval '1 day'
+             returning n.id, n.user_id, n.titulo, n.corpo, n.url)
+  select f.id, f.titulo, f.corpo, f.url, s.id, s.endpoint, s.p256dh, s.auth
+  from f join push_inscricoes s on s.user_id = f.user_id;
+$$;
+
+-- Avisos automáticos ligados ao que acontece no app.
+create or replace function public.trg_notifica_vaga() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c classes;
+begin
+  if old.status = 'espera' and new.status = 'confirmado' then
+    select * into c from classes where id = new.class_id;
+    perform notificar(new.user_id, '✅ Abriu uma vaga!', 'Você saiu da lista de espera: está confirmado em ' || c.nome || ', '
+      || to_char(new.aula_date, 'DD/MM') || ' às ' || to_char(c.ini, 'HH24:MI') || '.', 'aluno.html', 'vaga:' || new.id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists notifica_vaga on public.bookings;
+create trigger notifica_vaga after update of status on public.bookings for each row execute function public.trg_notifica_vaga();
+
+create or replace function public.trg_notifica_cancelada() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare c classes; r record;
+begin
+  select * into c from classes where id = new.class_id;
+  for r in select l.user_id from lista(new.class_id, new.aula_date) l where l.status = 'confirmado' loop
+    perform notificar(r.user_id, '☔ Aula cancelada', c.nome || ' de ' || to_char(new.aula_date, 'DD/MM') || ' às ' || to_char(c.ini, 'HH24:MI')
+      || ' foi cancelada' || coalesce(' (' || new.motivo || ')', '') || '. Você ganhou 1 crédito de reposição.', 'aluno.html',
+      'canc:' || new.class_id || ':' || new.aula_date || ':' || r.user_id);
+  end loop;
+  return new;
+end $$;
+drop trigger if exists notifica_cancelada on public.aulas_canceladas;
+create trigger notifica_cancelada after insert on public.aulas_canceladas for each row execute function public.trg_notifica_cancelada();
+
+create or replace function public.trg_notifica_aviso() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record;
+begin
+  for r in select p.id from profiles p where p.role = 'aluno' and p.ativo loop
+    perform notificar(r.id, '📢 ' || new.titulo, left(new.texto, 180), 'aluno.html', 'aviso:' || new.id || ':' || r.id);
+  end loop;
+  return new;
+end $$;
+drop trigger if exists notifica_aviso on public.avisos;
+create trigger notifica_aviso after insert on public.avisos for each row execute function public.trg_notifica_aviso();
+
+create or replace function public.trg_notifica_torneio() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare r record; fmt text := case new.formato when 'rei' then 'Rei/Rainha da praia' when 'super8' then 'Super 8' else 'Grupos + mata-mata' end;
+begin
+  if tg_op = 'INSERT' and new.status = 'inscricoes' then
+    for r in select p.id from profiles p where p.role = 'aluno' and p.ativo and pode_torneio(p.nivel, new.categoria) loop
+      perform notificar(r.id, '🏆 Inscrições abertas: ' || new.nome, fmt || ' · categoria ' || new.categoria || ' · ' || to_char(new.data, 'DD/MM') || '. Inscreva-se pelo app.',
+        'aluno.html#torneios', 'torneio:' || new.id || ':' || r.id);
+    end loop;
+  elsif tg_op = 'UPDATE' and new.status <> old.status and new.status in ('andamento','encerrado') then
+    for r in select i.j1 u from torneio_inscricoes i where i.torneio_id = new.id union select i.j2 from torneio_inscricoes i where i.torneio_id = new.id and i.j2 is not null loop
+      perform notificar(r.u, case new.status when 'andamento' then '🎾 Jogos publicados: ' else '🏁 Resultado: ' end || new.nome,
+        case new.status when 'andamento' then 'Veja seu grupo e seus jogos no app.' else 'Veja a classificação final e seus pontos no ranking.' end,
+        'aluno.html#torneios', 'torneio:' || new.id || ':' || new.status || ':' || r.u);
+    end loop;
+  end if;
+  return new;
+end $$;
+drop trigger if exists notifica_torneio on public.torneios;
+create trigger notifica_torneio after insert or update of status on public.torneios for each row execute function public.trg_notifica_torneio();
+
+-- Agendador (só existe no Supabase; no teste local é ignorado).
+do $$ begin
+  create extension if not exists pg_net;
+  create extension if not exists pg_cron;
+  perform cron.unschedule(jobid) from cron.job where jobname = 'notificacoes';
+  perform cron.schedule('notificacoes', '* * * * *', 'select public.disparar_notificacoes()');
+exception when others then raise notice 'Agendador não configurado aqui: %', sqlerrm;
+end $$;
+
+-- Permissões das funções novas.
+revoke execute on all functions in schema public from public, anon;
+grant execute on function public.pode_torneio(text, text), public.torneio_dados(uuid), public.torneios_lista(), public.parceiros_possiveis(uuid),
+  public.inscrever_torneio(uuid, uuid), public.sair_torneio(uuid), public.ranking(int, text) to authenticated;
+revoke execute on function public.notificar(uuid, text, text, text, text), public.gerar_lembretes(), public.disparar_notificacoes(),
+  public.pegar_fila(), public.trg_notifica_vaga(), public.trg_notifica_cancelada(), public.trg_notifica_aviso(), public.trg_notifica_torneio()
+  from authenticated;
+do $$ begin
+  grant execute on function public.pegar_fila() to service_role;
+exception when undefined_object then null; end $$;

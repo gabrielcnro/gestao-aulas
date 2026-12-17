@@ -8,8 +8,8 @@ const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
 const pd=s=>new Date(s+'T12:00:00'),br=s=>pd(s).toLocaleDateString('pt-BR',{day:'2-digit',month:'2-digit'});
 const hm=t=>t.slice(0,5),money=v=>Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,3500)}
-const sair=async()=>{await sb.auth.signOut();location.reload()};
-const TERMOS_VERSAO='2026-12-16';   // mude a data quando alterar os Termos ou a Política: todos aceitam de novo
+const sair=async()=>{try{await desativarPush()}catch(e){}await sb.auth.signOut();location.reload()};
+const TERMOS_VERSAO='2026-12-17';   // mude a data quando alterar os Termos ou a Política: todos aceitam de novo
 const SENHA_MIN=8;
 const LINKS_LEGAIS=`<a href="termos.html" target="_blank">Termos de Uso</a> · <a href="privacidade.html" target="_blank">Política de Privacidade</a>`;
 const traduz=m=>({'Invalid login credentials':'E-mail ou senha incorretos.','User already registered':'Já existe uma conta com esse e-mail.','Email not confirmed':'Confirme seu e-mail pelo link enviado antes de entrar.','New password should be different from the old password.':'A nova senha precisa ser diferente da atual.','Password should be at least 6 characters.':'A senha precisa ter pelo menos 6 caracteres.',[`Password should be at least ${SENHA_MIN} characters.`]:`A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`}[m]||(/rate limit|too many/i.test(m)?'Muitas tentativas. Espere alguns minutos e tente de novo.':m));
@@ -132,3 +132,82 @@ function conquistas(pas,avals){
   {ic:'⭐',t:'Nota máxima',d:'Tirou 5 em algum golpe ou tática',ok:!!top}];
 }
 const conqHTML=cs=>`<div class="conq">${cs.map(c=>`<div class="cq${c.ok?' ok':''}" title="${esc(c.d)}"><span class="ci">${c.ic}</span><b>${c.t}</b><small>${c.ok?'conquistada':c.p?`${Math.min(c.p[0],c.p[1])} de ${c.p[1]}`:esc(c.d)}</small></div>`).join('')}</div>`;
+
+// ---------- Notificações no celular ----------
+const PUSH_OK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window&&!!CFG.PUSH_PUBLICA;
+const EH_IOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const instalado=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+// 'ativo' | 'inativo' | 'negado' | 'ios' (iPhone fora da Tela de Início) | 'nao' (navegador sem suporte)
+async function pushEstado(){
+ if(!PUSH_OK())return EH_IOS&&!instalado()?'ios':'nao';
+ if(Notification.permission==='denied')return 'negado';
+ const reg=await navigator.serviceWorker.getRegistration();const s=reg&&await reg.pushManager.getSubscription();
+ if(s&&Notification.permission==='granted'){const{data}=await sb.from('push_inscricoes').select('id').eq('endpoint',s.endpoint);return data?.length?'ativo':'inativo'}
+ return 'inativo';
+}
+async function ativarPush(uid){
+ const reg=await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+ if(await Notification.requestPermission()!=='granted')throw new Error('Você não permitiu as notificações. Libere nas configurações do navegador e tente de novo.');
+ const s=await reg.pushManager.getSubscription()||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(CFG.PUSH_PUBLICA)});
+ const j=s.toJSON();await sb.from('push_inscricoes').delete().eq('endpoint',j.endpoint);
+ const{error}=await sb.from('push_inscricoes').insert({user_id:uid,endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth});if(error)throw error;
+}
+async function desativarPush(){
+ if(!('serviceWorker' in navigator))return;const reg=await navigator.serviceWorker.getRegistration();const s=reg&&await reg.pushManager.getSubscription();
+ if(s){await sb.from('push_inscricoes').delete().eq('endpoint',s.endpoint);await s.unsubscribe()}
+}
+const PUSH_TXT={ios:'No iPhone, os lembretes só funcionam com o app na Tela de Início: toque em Compartilhar (□↑), depois em "Adicionar à Tela de Início", e abra o app por esse ícone.',
+ nao:'Este navegador não recebe notificações. Use o Chrome ou o Safari atualizados.',
+ negado:'As notificações estão bloqueadas para este site. Libere nas configurações do navegador (cadeado ao lado do endereço) e volte aqui.'};
+
+// ---------- Torneios ----------
+const FORMATOS={rei:'Rei/Rainha da praia',super8:'Super 8',grupos:'Grupos + mata-mata'};
+const individual=t=>t.formato!=='grupos';
+const podeTorneio=(nivel,cat)=>cat==='Livre'||'DCBA'.indexOf(cat)>='DCBA'.indexOf(nivel);
+const curto=n=>{const p=(n||'?').trim().split(/\s+/);return p.length>1?p[0]+' '+p[p.length-1][0]+'.':p[0]};
+const nomeDupla=i=>i?(curto(i.j1_nome)+(i.j2?' / '+curto(i.j2_nome):' (sem parceiro)')):'—';
+const LETRA=g=>'ABCDEFGHIJKLMNOP'[g-1]||g;
+const ptsInd=p=>p===1?100:p===2?70:p===3?50:p===4?40:p<=8?25:p<=16?15:10;
+const fmtData=d=>`${DIAS[pd(d).getDay()].slice(0,3).toLowerCase()}, ${br(d)}`;
+function faseNome(r,R){const f=R-r;return f===0?'Final':f===1?'Semifinal':f===2?'Quartas de final':f===3?'Oitavas de final':`${r}ª fase`}
+// Classificação dos grupos. Rei: vitórias > saldo > games. Super 8: games > saldo > vitórias. Grupos: vitórias > saldo > games.
+function tabelaGrupos(t,d){
+ const ind=individual(t),grupos={};
+ d.inscricoes.forEach(i=>{if(i.grupo==null)return;(grupos[i.grupo]=grupos[i.grupo]||[]).push({id:ind?i.j1:i.id,nome:ind?i.j1_nome:nomeDupla(i),grupo:i.grupo,insc:i,J:0,V:0,GP:0,GC:0})});
+ d.jogos.filter(j=>j.fase==='grupo'&&j.placar_a!=null&&j.placar_b!=null).forEach(j=>{
+  const conta=(ids,pa,pb)=>ids.forEach(id=>{const x=(grupos[j.grupo]||[]).find(e=>e.id===id);if(x){x.J++;x.GP+=pa;x.GC+=pb;if(pa>pb)x.V++}});
+  conta(ind?[j.a1,j.a2]:[j.insc_a],j.placar_a,j.placar_b);conta(ind?[j.b1,j.b2]:[j.insc_b],j.placar_b,j.placar_a)});
+ const key=t.formato==='super8'?x=>[x.GP,x.GP-x.GC,x.V]:x=>[x.V,x.GP-x.GC,x.GP];
+ const cmp=(a,b)=>{const ka=key(a),kb=key(b);for(let k=0;k<3;k++)if(kb[k]!==ka[k])return kb[k]-ka[k];return a.nome.localeCompare(b.nome)};
+ Object.values(grupos).forEach(g=>g.sort(cmp));
+ return{grupos,cmp};
+}
+function torneioHTML(t,d,{gestor=false,eu=null}={}){
+ const ind=individual(t),nm={},insc={};d.inscricoes.forEach(i=>{nm[i.j1]=i.j1_nome;if(i.j2)nm[i.j2]=i.j2_nome;insc[i.id]=i});
+ const R=Math.max(0,...d.jogos.filter(j=>j.fase==='mata').map(j=>j.rodada));
+ const souEu=i=>!!(eu&&i&&(i.j1===eu||i.j2===eu));
+ const lado=(j,s)=>{if(ind)return [j[s+'1'],j[s+'2']].filter(Boolean).map(u=>`<span class="${u===eu?'eu':''}">${esc(curto(nm[u]))}</span>`).join(' / ');
+  const i=insc[j['insc_'+s]];return i?`<span class="${souEu(i)?'eu':''}">${esc(nomeDupla(i))}</span>`:`<span class="mu">${j.fase==='mata'&&j.rodada===1?'folga':'a definir'}</span>`};
+ const meu=j=>eu&&(ind?[j.a1,j.a2,j.b1,j.b2].includes(eu):[j.insc_a,j.insc_b].some(x=>souEu(insc[x])));
+ const jogo=j=>{const fe=j.placar_a!=null&&j.placar_b!=null,pronto=ind||(j.insc_a&&j.insc_b);
+  const meio=gestor&&pronto&&t.status==='andamento'?`<span class="pl"><input type="number" min="0" max="99" inputmode="numeric" data-pa="${j.id}" value="${j.placar_a??''}" aria-label="Games lado A"><b>×</b><input type="number" min="0" max="99" inputmode="numeric" data-pb="${j.id}" value="${j.placar_b??''}" aria-label="Games lado B"><button class="g" data-sj="${j.id}">${fe?'✓':'OK'}</button></span>`
+   :`<span class="placar">${fe?`${j.placar_a} × ${j.placar_b}`:pronto?'vs':''}</span>`;
+  return `<div class="jogo${meu(j)?' meu':''}"><span class="lado${fe&&j.placar_a>j.placar_b?' win':''}">${lado(j,'a')}</span>${meio}<span class="lado lb${fe&&j.placar_b>j.placar_a?' win':''}">${lado(j,'b')}</span></div>`};
+ let h='';
+ if(t.status==='encerrado'){
+  const cl=[...d.inscricoes].filter(i=>i.colocacao).sort((a,b)=>a.colocacao-b.colocacao),md=['🥇','🥈','🥉'];
+  h+=`<div class="podio">${cl.filter(i=>i.colocacao<=3).map(i=>`<div class="pd p${i.colocacao}${souEu(i)?' eu':''}"><span>${md[i.colocacao-1]}</span><b>${esc(ind?curto(i.j1_nome):nomeDupla(i))}</b><small>${i.colocacao}º lugar${t.ranking?` · ${i.pontos} pts`:''}</small></div>`).join('')}</div>`;
+  if(cl.length>3)h+=`<details class="li hist"><summary><b>Classificação completa</b></summary>${cl.map(i=>`<div class="row${souEu(i)?' eu':''}"><span class="mono">${i.colocacao}º</span><span>${esc(ind?i.j1_nome:nomeDupla(i))}</span><span class="sp"></span>${t.ranking?`<span class="mono">${i.pontos} pts</span>`:''}</div>`).join('')}</details>`;
+ }
+ const{grupos}=tabelaGrupos(t,d),gs=Object.keys(grupos).map(Number).sort((a,b)=>a-b);
+ if(R){h+=`<h3>Mata-mata</h3>`;for(let r=1;r<=R;r++)h+=`<div class="rod">${faseNome(r,R)}</div>`+d.jogos.filter(j=>j.fase==='mata'&&j.rodada===r).sort((a,b)=>a.ordem-b.ordem).map(jogo).join('')}
+ gs.forEach(g=>{
+  const tb=grupos[g],jg=d.jogos.filter(j=>j.fase==='grupo'&&j.grupo===g),rods=[...new Set(jg.map(j=>j.rodada))].sort((a,b)=>a-b);
+  h+=`<h3>${gs.length>1||t.formato==='grupos'?'Grupo '+LETRA(g):'Classificação'}</h3><div class="tbl-w"><table class="tbl tt"><tr><th>#</th><th>${ind?'Jogador':'Dupla'}</th><th title="Jogos">J</th><th title="Vitórias">V</th><th title="Saldo de games">SG</th><th title="Games pró">GP</th></tr>${tb.map((x,k)=>`<tr class="${(ind?x.id===eu:souEu(x.insc))?'eu':''}"><td class="mono">${k+1}</td><td>${esc(ind?x.nome:x.nome)}</td><td class="mono">${x.J}</td><td class="mono">${x.V}</td><td class="mono">${x.GP-x.GC>0?'+':''}${x.GP-x.GC}</td><td class="mono">${x.GP}</td></tr>`).join('')}</table></div>`;
+  h+=`<details class="jogos-g"${t.status==='andamento'?' open':''}><summary>Jogos ${gs.length>1||t.formato==='grupos'?'do grupo '+LETRA(g):''} (${jg.filter(j=>j.placar_a!=null).length}/${jg.length})</summary>${rods.map(r=>`<div class="rod">Rodada ${r}</div>`+jg.filter(j=>j.rodada===r).sort((a,b)=>a.ordem-b.ordem).map(jogo).join('')).join('')}</details>`;
+ });
+ if(!gs.length&&!R)h+='<p class="mu">Os jogos aparecem aqui quando a organização fechar as inscrições.</p>';
+ return h;
+}
+const rankingHTML=(rk,eu)=>rk.length?`<div class="tbl-w"><table class="tbl tt"><tr><th>#</th><th>Jogador</th><th>Torneios</th><th>Pontos</th></tr>${rk.map((r,k)=>`<tr class="${r.user_id===eu?'eu':''}"><td class="mono">${k===0?'🥇':k===1?'🥈':k===2?'🥉':k+1}</td><td>${esc(r.nome)} <span class="nv">${r.nivel}</span></td><td class="mono">${r.torneios}</td><td class="mono"><b>${r.pontos}</b></td></tr>`).join('')}</table></div>`:'<p class="mu">Ainda não há pontos nesta categoria neste ano.</p>';

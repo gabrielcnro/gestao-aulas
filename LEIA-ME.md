@@ -25,6 +25,8 @@ Arquivos: `aluno.html`, `gestor.html`, `common.js`, `config.js`, `style.css`, `s
 - **Painel:** o aluno abre o app na aba Início, com a próxima aula e a contagem regressiva, créditos, presença, sequência, média, o foco do professor e as conquistas. O gestor abre no Painel, com as aulas de hoje, a ocupação da semana, as mensalidades do mês e quem precisa de atenção (faltas, créditos vencendo, pedidos LGPD).
 - **Evolução com gráficos:** radar de golpes e de táticas (atual × anterior) e linha da média geral ao longo do tempo.
 - **Marca:** nome, logo e cor ficam no bloco `ESCOLA` do `config.js` (`marca`, `logo`, `cor`). O ícone do app no celular está na pasta `icons/`.
+- **Torneios:** na aba Torneios do gestor, crie torneios nos formatos Rei/Rainha da praia (individual, grupos de 4 ou 5), Super 8 (exatamente 8 jogadores, todos jogam com todos, classificação por games) ou grupos + mata-mata (duplas escolhidas pelo aluno ou sorteadas). O aluno joga a categoria do próprio nível ou as acima. O app sorteia os jogos, você lança os placares, gera o mata-mata e encerra; os pontos vão para o ranking anual por categoria (campeão 100, vice 70, 3º 50…), se o torneio valer ranking.
+- **Lembretes no celular:** o aluno ativa em Início ou Conta. Ele recebe: aula de amanhã (18h da véspera), vaga liberada na lista de espera, crédito vencendo em 3 dias, aula cancelada, avisos novos e torneios. No iPhone, só com o app adicionado à Tela de Início. O envio usa a função `supabase/functions/push` e um agendamento a cada minuto no banco.
 - **Aula experimental:** quem ainda não tem turma pode fazer 1 aula experimental.
 - **Segurança:** o aluno só vê os próprios dados e não consegue mudar o próprio nível, créditos ou papel.
 

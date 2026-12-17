@@ -1,5 +1,6 @@
 // Supabase > Project Settings > API Keys: "Project URL" e a chave "publishable" (pública, pode ficar no site)
-window.CFG={URL:'https://chmvcmofmjgadcfotypi.supabase.co',KEY:'sb_publishable_F5bx1EsdOFTxvzmmcgWDXQ__fi4pF5O',
+window.CFG={PUSH_PUBLICA:'BPDyGT_6zXjf_EDhmgyZNDBmKdtpOrTkWvp5RTir8aiZZjwwcSGNlPkk-UkHOpX8rmpJeyu9RUU8zUOaWbieVpU',   // chave pública das notificações (pode ficar no site)
+ URL:'https://chmvcmofmjgadcfotypi.supabase.co',KEY:'sb_publishable_F5bx1EsdOFTxvzmmcgWDXQ__fi4pF5O',
  // Quem é responsável pelos dados (aparece nos Termos de Uso e na Política de Privacidade)
  ESCOLA:{
   nome:'Gabriel Canário Beach Tennis',        // nome da escola ou do professor (ex.: "Arena Beach Tennis Ltda.")
