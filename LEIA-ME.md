@@ -22,6 +22,9 @@ Arquivos: `aluno.html`, `gestor.html`, `common.js`, `config.js`, `style.css`, `s
 - **Lista de espera:** aula lotada coloca o aluno na espera. Quando alguém desmarca, o primeiro da fila sobe sozinho. Se a vaga nunca abrir, o crédito volta.
 - **Evolução:** na ficha do aluno, "Nova avaliação" dá nota de 1 a 5 em cada golpe e tática, com comentário e marcação de foco. O aluno acompanha tudo na aba Evolução, com setas mostrando o que melhorou. A lista de golpes e táticas é editável em Ajustes.
 - **Cadastro de alunos pelo gestor:** em Alunos > "+ Novo aluno" (nome, e-mail, WhatsApp, nível e turma). O aluno entra com o e-mail e a senha inicial **123456**, e o app obriga a criar uma senha própria no primeiro acesso. O app gera a mensagem de acesso pronta para mandar no WhatsApp. Se o aluno esquecer a senha, use "Redefinir senha (123456)" na ficha dele.
+- **Painel:** o aluno abre o app na aba Início, com a próxima aula e a contagem regressiva, créditos, presença, sequência, média, o foco do professor e as conquistas. O gestor abre no Painel, com as aulas de hoje, a ocupação da semana, as mensalidades do mês e quem precisa de atenção (faltas, créditos vencendo, pedidos LGPD).
+- **Evolução com gráficos:** radar de golpes e de táticas (atual × anterior) e linha da média geral ao longo do tempo.
+- **Marca:** nome, logo e cor ficam no bloco `ESCOLA` do `config.js` (`marca`, `logo`, `cor`). O ícone do app no celular está na pasta `icons/`.
 - **Aula experimental:** quem ainda não tem turma pode fazer 1 aula experimental.
 - **Segurança:** o aluno só vê os próprios dados e não consegue mudar o próprio nível, créditos ou papel.
 

@@ -1,9 +1,9 @@
 <!DOCTYPE html><html lang="pt-BR"><head><title>Minhas Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://chmvcmofmjgadcfotypi.supabase.co wss://chmvcmofmjgadcfotypi.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'">
-<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css?v=20261216b"><link rel="stylesheet" href="style.css?v=20261216b"><script src="vendor/supabase.js?v=20261216b"></script><script src="config.js?v=20261216b"></script><script src="common.js?v=20261216b"></script></head>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon-32.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GC Beach Tennis"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css?v=20261217a"><link rel="stylesheet" href="style.css?v=20261217a"><script src="vendor/supabase.js?v=20261217a"></script><script src="config.js?v=20261217a"></script><script src="common.js?v=20261217a"></script></head>
 <body><div id="app"></div><div id="toast" hidden></div>
 <script>
-let P,sol=null,tab='aulas',soNivel=false,classes=[],occ=[],mine=[],creds=[],avisos=[],pay=null,aj={prazo_horas:2,credito_dias:30},habs=[],avals=[],mats=[];
+let P,sol=null,tab='inicio',soNivel=false,classes=[],occ=[],mine=[],creds=[],avisos=[],pay=null,aj={prazo_horas:2,credito_dias:30},habs=[],avals=[],mats=[];
 
 async function load(){
  const hoje=new Date();
@@ -11,7 +11,7 @@ async function load(){
   sb.from('profiles').select('*').eq('id',P.id).single(),
   sb.from('classes').select('*').order('ini'),
   sb.rpc('ocupacao',{p_from:iso(hoje),p_to:iso(add(hoje,13))}),
-  sb.rpc('minhas_aulas',{p_from:iso(add(hoje,-120)),p_to:iso(add(hoje,30))}),
+  sb.rpc('minhas_aulas',{p_from:iso(add(hoje,-365)),p_to:iso(add(hoje,30))}),
   sb.rpc('creditos_v'),
   sb.from('avisos').select('*').order('created_at',{ascending:false}).limit(20),
   sb.from('payments').select('*').eq('user_id',P.id).order('ref_mes',{ascending:false}).limit(1),
@@ -28,6 +28,36 @@ async function load(){
 }
 const livres=d=>creds.filter(c=>c.disponivel&&(!d||c.expira_em>=d));
 const podeExperimental=()=>!P.experimental_usada&&!mats.length;
+
+// ---------- Início ----------
+const clOf=id=>classes.find(c=>c.id===id);
+const passadas=()=>{const hoje=iso(new Date());return mine.filter(m=>m.aula_date<hoje&&m.status==='confirmado'&&!m.cancelada).sort((a,b)=>b.aula_date.localeCompare(a.aula_date))};
+function proxima(){const agora=new Date();return mine.filter(m=>m.status!=='cancelado'&&!m.cancelada).map(m=>({m,c:clOf(m.class_id)})).filter(x=>x.c&&inicio(x.m.aula_date,x.c.fim)>agora).sort((a,b)=>inicio(a.m.aula_date,a.c.ini)-inicio(b.m.aula_date,b.c.ini))[0]}
+function cdTxt(t){const ms=t-Date.now();if(ms<=0)return 'acontecendo agora';const m=Math.floor(ms/6e4),d=Math.floor(m/1440),h=Math.floor(m%1440/60),mi=m%60;return (d?`${d}d `:'')+(d||h?`${String(h).padStart(2,'0')}h `:'')+`${String(mi).padStart(2,'0')}min`}
+setInterval(()=>document.querySelectorAll('[data-cd]').forEach(e=>e.textContent=cdTxt(+e.dataset.cd)),30000);
+function inicioV(){
+ const px=proxima(),agora=new Date(),cr=livres().sort((a,b)=>a.expira_em.localeCompare(b.expira_em)),pas=passadas();
+ let hero;
+ if(px){const{m,c}=px,d=m.aula_date,st=inicio(d,c.ini),prazo=new Date(st-aj.prazo_horas*36e5),noPrazo=agora<=prazo,comecou=agora>=st;
+  hero=`<section class="hero"><div class="hero-top"><span class="kicker">Próxima aula</span>${m.status==='espera'?'<span class="tag mid">na lista de espera</span>':`<span class="tag ok">${m.tipo==='fixo'?'sua turma':TIPOS[m.tipo]}</span>`}</div>
+  <div class="hero-when">${diasAte(d)===0?'Hoje':diasAte(d)===1?'Amanhã':DIAS[pd(d).getDay()]} · ${br(d)} · ${hm(c.ini)}–${hm(c.fim)}</div>
+  <h2>${esc(c.nome)} <span class="nv">${c.nivel}</span></h2><small class="mu">${esc(c.instrutor||'')}${c.quadra?' · '+esc(c.quadra):''}</small>
+  <div class="cd-row"><span class="cd-l">${comecou?'':'começa em'}</span><span class="cd" data-cd="${st.getTime()}">${cdTxt(st.getTime())}</span></div>
+  ${comecou?'':`<div class="row hero-act">${m.status==='espera'?`<button class="g d" data-x="${c.id}|${d}">Sair da espera</button>`:`<button class="g d" data-x="${c.id}|${d}" data-late="${noPrazo?'':'1'}">Desmarcar</button><span class="mu">${noPrazo?`com reposição até ${quando(prazo)}`:'prazo de reposição encerrado'}</span>`}</div>`}</section>`}
+ else hero=`<section class="hero vazio"><span class="kicker">Próxima aula</span><h2>Nenhuma aula marcada</h2><p class="mu">${podeExperimental()?'Você tem 1 aula experimental. Escolha um horário do seu nível.':cr.length?`Você tem ${cr.length} crédito${cr.length>1?'s':''} para repor em uma turma do seu nível.`:'Quando a escola colocar você numa turma, sua próxima aula aparece aqui.'}</p>${podeExperimental()||cr.length?'<button class="b" data-t="aulas">Ver horários</button>':''}</section>`;
+ const r90=pas.filter(m=>m.aula_date>=iso(add(new Date(),-90))&&m.presente!==null),pr=r90.filter(m=>m.presente).length,seq=sequencia(pas);
+ const[ult,ant]=avals,mu=ult?mediaN(ult.avaliacao_itens):0,dm=ant?mu-mediaN(ant.avaliacao_itens):0,n1=v=>v.toLocaleString('pt-BR',{maximumFractionDigits:1});
+ const tiles=`<div class="tiles">
+  <div class="tile"><small>Créditos</small><b>${cr.length}</b><span>${cr.length?`o próximo vence ${diasAte(cr[0].expira_em)===0?'hoje':'em '+diasAte(cr[0].expira_em)+' dia'+(diasAte(cr[0].expira_em)===1?'':'s')}`:'para repor aulas'}</span></div>
+  <div class="tile"><small>Presença 90 dias</small><b>${r90.length?Math.round(pr/r90.length*100)+'%':'–'}</b><span>${r90.length?`${pr} de ${r90.length} aulas`:'sem chamada ainda'}</span></div>
+  <div class="tile"><small>Sequência</small><b>${seq?'🔥 '+seq:'0'}</b><span>${seq===1?'aula seguida':'aulas seguidas'}</span></div>
+  <div class="tile"><small>Média</small><b>${ult?n1(mu):'–'}</b><span>${!ult?'sem avaliação':!ant?'1ª avaliação':dm>0?`<em class="up">▲ ${n1(dm)}</em> desde a anterior`:dm<0?`<em class="down">▼ ${n1(-dm)}</em> desde a anterior`:'igual à anterior'}</span></div></div>`;
+ const foco=ult?ult.avaliacao_itens.filter(i=>i.foco):[],hab=id=>habs.find(h=>h.id===id)?.nome||'?';
+ const focoH=ult&&(foco.length||ult.comentario)?`<section class="card foco-c"><div class="row"><h3>Foco do professor</h3><span class="sp"></span><span class="mu">${br(ult.data)}</span></div>${foco.length?`<div class="chips">${foco.map(i=>`<span class="chip">🎯 ${esc(hab(i.habilidade_id))}</span>`).join('')}</div>`:''}${ult.comentario?`<p class="quote">“${esc(ult.comentario)}”</p>`:''}<button class="g" data-t="evo">Ver minha evolução</button></section>`:'';
+ const av=avisos[0]&&diasAte(avisos[0].created_at.slice(0,10))>=-14?`<section class="card aviso-c"><span class="kicker">Aviso · ${br(avisos[0].created_at.slice(0,10))}</span><b>${esc(avisos[0].titulo)}</b><p>${esc(avisos[0].texto)}</p></section>`:'';
+ const cq=conquistas(pas,avals),ok=cq.filter(c=>c.ok).length;
+ return hero+tiles+av+focoH+`<div class="row"><h3>Conquistas</h3><span class="sp"></span><span class="mu mono">${ok} de ${cq.length}</span></div>${conqHTML(cq)}`;
+}
 
 // ---------- Aulas ----------
 function card(c,d){
@@ -82,11 +112,16 @@ function evolucao(){
  const seta=(a,b)=>!b?'':a>b?'<span class="up" title="melhorou">▲</span>':a<b?'<span class="down" title="caiu">▼</span>':'<span class="eq" title="igual">=</span>';
  let h=`<div class="row"><h2>Minha evolução</h2><span class="sp"></span><span class="mu">Avaliação de ${br(ult.data)}</span></div>
   <div class="resumo"><div><small>Média geral</small><b>${media(ult.avaliacao_itens)}</b>${ant?`<small>antes: ${media(ant.avaliacao_itens)}</small>`:''}</div>${ult.comentario?`<p>“${esc(ult.comentario)}”</p>`:''}</div>`;
+ const leg=`<div class="leg"><span><i class="lc"></i>Atual · ${br(ult.data)}</span>${ant?`<span><i class="la"></i>Anterior · ${br(ant.data)}</span>`:''}</div>`;
+ const rads=['Golpes','Táticas'].map(cat=>{const hs=habs.filter(x=>x.categoria===cat&&it(ult,x.id));return hs.length>=3?`<div class="card chart"><h3>${cat}</h3>${radar(hs.map(x=>x.nome),hs.map(x=>it(ult,x.id).nota),ant?hs.map(x=>it(ant,x.id)?.nota||0):null)}</div>`:''}).join('');
+ if(rads)h+=`<div class="charts">${rads}</div>${leg}`;
+ if(avals.length>1)h+=`<div class="card chart"><h3>Média geral ao longo do tempo</h3>${linha([...avals].reverse().map(a=>({d:br(a.data),v:mediaN(a.avaliacao_itens)})))}</div>`;
+ const pri=avals.length>2?avals[avals.length-1]:null;
  if(foco.length)h+=`<h3>Pontos a melhorar</h3>`+foco.map(i=>`<div class="li foco"><div><b>${esc(hab(i.habilidade_id).nome)}</b>${i.comentario?`<small>${esc(i.comentario)}</small>`:''}</div><span class="sp"></span>${dots(i.nota)}</div>`).join('');
  for(const cat of ['Golpes','Táticas']){
   const its=habs.filter(x=>x.categoria===cat).map(x=>it(ult,x.id)).filter(Boolean);
   if(!its.length)continue;
-  h+=`<h3>${cat}</h3>`+its.map(i=>{const a=it(ant,i.habilidade_id);return `<div class="li"><div><b>${esc(hab(i.habilidade_id).nome)}</b><small>${NOTAS[i.nota]}${i.comentario?' · '+esc(i.comentario):''}</small></div><span class="sp"></span>${seta(i.nota,a?.nota)}${dots(i.nota)}</div>`}).join('');
+  h+=`<h3>${cat}</h3>`+its.map(i=>{const a=it(ant,i.habilidade_id);const p0=it(pri,i.habilidade_id);return `<div class="li"><div><b>${esc(hab(i.habilidade_id).nome)}</b><small>${NOTAS[i.nota]}${p0&&p0.nota!==i.nota?` · <span class="mono">1ª avaliação: ${p0.nota} → ${i.nota}</span>`:''}${i.comentario?' · '+esc(i.comentario):''}</small></div><span class="sp"></span>${seta(i.nota,a?.nota)}${dots(i.nota)}</div>`}).join('');
  }
  if(avals.length>1)h+=`<h3>Avaliações anteriores</h3>`+avals.slice(1).map(a=>`<details class="li hist"><summary><b>${br(a.data)}</b> <span class="mu">média ${media(a.avaliacao_itens)}</span></summary>${a.comentario?`<p>“${esc(a.comentario)}”</p>`:''}${porHab(a.avaliacao_itens,habs).map(i=>`<div class="row"><span>${esc(hab(i.habilidade_id).nome)}</span><span class="sp"></span>${dots(i.nota)}</div>`).join('')}</details>`).join('');
  return h;
@@ -94,9 +129,9 @@ function evolucao(){
 
 function draw(){
  const ok=pay&&pay.status==='pago';
- $('#app').innerHTML=`<header><span class="brand"><i></i>Minhas Aulas</span>${[['aulas','Aulas'],['minhas','Minhas'],['evo','Evolução'],['avisos','Avisos'],['conta','Conta']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}</header>
+ $('#app').innerHTML=`<header>${marcaHTML('Minhas Aulas')}<nav class="tabs">${[['inicio','Início'],['aulas','Aulas'],['minhas','Minhas'],['evo','Evolução'],['avisos','Avisos'],['conta','Conta']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}</nav></header>
  <main><div class="row"><h2>Olá, ${esc(P.nome.split(' ')[0])}</h2><span class="nv big" title="Seu nível">Nível ${P.nivel}</span><span class="sp"></span>${pay?`<span class="tag ${ok?'ok':'mid'}">${ok?'mensalidade em dia':'mensalidade de '+money(pay.valor)+' pendente'}</span>`:''}<button class="g" onclick="sair()">Sair</button></div>
- ${tab==='aulas'?aulas():tab==='minhas'?minhas():tab==='evo'?evolucao():tab==='conta'?conta():avisos.map(a=>`<div class="li"><div><b>${esc(a.titulo)}</b><small>${br(a.created_at.slice(0,10))}</small><div>${esc(a.texto)}</div></div></div>`).join('')||'<p class="mu">Sem avisos por enquanto.</p>'}<p class="legal foot">${LINKS_LEGAIS}</p></main>`;
+ ${tab==='inicio'?inicioV():tab==='aulas'?aulas():tab==='minhas'?minhas():tab==='evo'?evolucao():tab==='conta'?conta():avisos.map(a=>`<div class="li"><div><b>${esc(a.titulo)}</b><small>${br(a.created_at.slice(0,10))}</small><div>${esc(a.texto)}</div></div></div>`).join('')||'<p class="mu">Sem avisos por enquanto.</p>'}<p class="legal foot">${LINKS_LEGAIS}</p></main>`;
 }
 
 // ---------- Conta e privacidade (LGPD) ----------
@@ -147,7 +182,7 @@ document.addEventListener('submit',async e=>{
 const MSG={credito:()=>`Aula desmarcada. Você ganhou 1 crédito de reposição (vale ${aj.credito_dias} dias).`,credito_devolvido:()=>'Reposição desmarcada. Seu crédito voltou.',experimental_devolvida:()=>'Aula desmarcada. Sua aula experimental continua disponível.',saiu_espera:()=>'Você saiu da lista de espera.',sem_credito:()=>'Aula desmarcada, sem reposição (fora do prazo).'};
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button');if(!el)return;const d=el.dataset;
- if(d.t){tab=d.t;draw();return}
+ if(d.t){tab=d.t;draw();scrollTo(0,0);return}
  if(d.exp){el.disabled=true;await exportar();el.disabled=false;return}
  if(d.exc){if(!confirm('Pedir a exclusão da sua conta e de todos os seus dados? Depois de feita pela escola, não dá para desfazer.'))return;el.disabled=true;const{error}=await sb.rpc('pedir_exclusao');toast(error?error.message:'Pedido de exclusão enviado à escola.');load();return}
  if(d.r){el.disabled=true;const[c,dt]=d.r.split('|'),{data,error}=await sb.rpc('reservar',{p_class:c,p_date:dt});toast(error?error.message:data==='espera'?'Aula lotada: você entrou na lista de espera.':'Aula marcada!');load()}

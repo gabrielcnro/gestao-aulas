@@ -2,8 +2,12 @@
 window.CFG={URL:'https://chmvcmofmjgadcfotypi.supabase.co',KEY:'sb_publishable_F5bx1EsdOFTxvzmmcgWDXQ__fi4pF5O',
  // Quem é responsável pelos dados (aparece nos Termos de Uso e na Política de Privacidade)
  ESCOLA:{
-  nome:'',        // nome da escola ou do professor (ex.: "Arena Beach Tennis Ltda.")
+  nome:'Gabriel Canário Beach Tennis',        // nome da escola ou do professor (ex.: "Arena Beach Tennis Ltda.")
   documento:'',   // CNPJ ou CPF
   cidade:'',      // cidade/UF
-  email:''        // e-mail para assuntos de privacidade e dados pessoais
+  email:'',       // e-mail para assuntos de privacidade e dados pessoais
+  // Marca (aparece no topo do app e na tela de login)
+  marca:'Gabriel Canário',       // nome curto para o app (ex.: "Arena BT"); vazio = usa o nome acima
+  logo:'logo.png',        // arquivo da logo na pasta do app (ex.: "logo.png"); vazio = bolinha padrão
+  cor:''          // cor de destaque em hexadecimal (ex.: "#c6ff3d"); vazio = verde-limão
  }};

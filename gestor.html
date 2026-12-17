@@ -1,9 +1,9 @@
 <!DOCTYPE html><html lang="pt-BR"><head><title>Gestão de Aulas</title><meta charset="utf-8"><meta name="theme-color" content="#07090d"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://chmvcmofmjgadcfotypi.supabase.co wss://chmvcmofmjgadcfotypi.supabase.co; base-uri 'self'; form-action 'self'; object-src 'none'">
-<meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css?v=20261216b"><link rel="stylesheet" href="style.css?v=20261216b"><script src="vendor/supabase.js?v=20261216b"></script><script src="config.js?v=20261216b"></script><script src="common.js?v=20261216b"></script></head>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/favicon-32.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="GC Beach Tennis"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="referrer" content="no-referrer"><link rel="stylesheet" href="vendor/fonts.css?v=20261217a"><link rel="stylesheet" href="style.css?v=20261217a"><script src="vendor/supabase.js?v=20261217a"></script><script src="config.js?v=20261217a"></script><script src="common.js?v=20261217a"></script></head>
 <body><div id="app"></div><div id="m"></div><div id="toast" hidden></div>
 <script>
-let P,tab='grade',ref=new Date(),classes=[],occ=[],alunos=[],mats=[],creds=[],habs=[],aj={prazo_horas:2,credito_dias:30},pays=[],avisos=[],sols=[],busca='';
+let P,tab='painel',payMes=[],faltas=[],occSem=[],ref=new Date(),classes=[],occ=[],alunos=[],mats=[],creds=[],habs=[],aj={prazo_horas:2,credito_dias:30},pays=[],avisos=[],sols=[],busca='';
 let modal=null;   // {k:'aula',c,d} | {k:'aluno',id,aval:false} | {k:'convite',nome,email,tel}
 const ws=()=>add(ref,-ref.getDay());
 const nvSel=(name,v,attr='')=>`<select name="${name}" ${attr}>${NIVEIS.map(n=>`<option ${n===v?'selected':''}>${n}</option>`).join('')}</select>`;
@@ -20,13 +20,42 @@ async function load(){
   sb.rpc('creditos_v'),
   sb.from('habilidades').select('*').order('ordem'),
   sb.from('ajustes').select('*').eq('id',1).maybeSingle(),
-  sb.from('solicitacoes').select('*').order('created_at',{ascending:false})]);
+  sb.from('solicitacoes').select('*').order('created_at',{ascending:false}),
+  sb.from('payments').select('*,profiles(nome)').eq('ref_mes',iso(new Date()).slice(0,7)+'-01'),
+  sb.from('bookings').select('user_id,presente,aula_date').gte('aula_date',iso(add(new Date(),-30))).lt('aula_date',iso(new Date())).not('presente','is',null),
+  sb.rpc('ocupacao',{p_from:iso(add(new Date(),-new Date().getDay())),p_to:iso(add(new Date(),6-new Date().getDay()))})]);
  const err=r.find(x=>x.error);if(err)toast(err.error.message);
- let a;[classes,occ,alunos,avisos,mats,creds,habs,a,sols]=r.map(x=>x.data||[]);if(a&&a.id)aj=a;
+ let a;[classes,occ,alunos,avisos,mats,creds,habs,a,sols,payMes,faltas,occSem]=r.map(x=>x.data||[]);if(a&&a.id)aj=a;
  if(tab==='fin'){const{data}=await sb.from('payments').select('*,profiles(nome)').eq('ref_mes',mes+'-01');pays=data||[]}
  draw();if(modal)openModal();
 }
 let mes=iso(new Date()).slice(0,7);
+
+// ---------- Painel ----------
+function painel(){
+ const hoje=new Date(),d=iso(hoje),ativos=alunos.filter(a=>a.ativo);
+ const deHoje=classes.filter(c=>c.ativa&&c.dia===hoje.getDay()).sort((a,b)=>a.ini.localeCompare(b.ini));
+ const oc=(c,dd)=>occSem.find(x=>x.class_id===c.id&&x.aula_date===dd)||{confirmados:0,espera:0};
+ let vag=0,ocu=0;for(let i=0;i<7;i++){const dd=iso(add(hoje,i-hoje.getDay()));classes.filter(c=>c.ativa&&c.dia===i).forEach(c=>{const o=oc(c,dd);if(!o.cancelada){vag+=c.cap;ocu+=Math.min(o.confirmados,c.cap)}})}
+ const pend=payMes.filter(p=>p.status!=='pago'),rec=payMes.filter(p=>p.status==='pago').reduce((s,p)=>s+ +p.valor,0),vp=pend.reduce((s,p)=>s+ +p.valor,0);
+ const porAluno={};faltas.forEach(b=>{const x=porAluno[b.user_id]||(porAluno[b.user_id]={f:0,t:0});x.t++;if(b.presente===false)x.f++});
+ const faltosos=Object.entries(porAluno).filter(([,x])=>x.f>=2).map(([id,x])=>({a:alunos.find(z=>z.id===id),...x})).filter(x=>x.a).sort((a,b)=>b.f-a.f).slice(0,8);
+ const pri=alunos.filter(a=>a.ativo&&a.trocar_senha),venc=creds.filter(c=>c.disponivel&&diasAte(c.expira_em)<=5);
+ const tiles=`<div class="tiles">
+  <div class="tile"><small>Alunos ativos</small><b>${ativos.length}</b><span>${pri.length?`${pri.length} sem 1º acesso`:'todos com acesso'}</span></div>
+  <div class="tile"><small>Ocupação da semana</small><b>${vag?Math.round(ocu/vag*100)+'%':'–'}</b><span>${ocu} de ${vag} vagas</span></div>
+  <div class="tile"><small>Recebido no mês</small><b>${money(rec)}</b><span>${payMes.length?`${payMes.length-pend.length} de ${payMes.length} pagos`:'cobranças não geradas'}</span></div>
+  <div class="tile${pend.length?' warn':''}"><small>Pendente no mês</small><b>${money(vp)}</b><span>${pend.length} mensalidade${pend.length===1?'':'s'}</span></div></div>`;
+ const aulasH=deHoje.map(c=>{const o=oc(c,d),pct=Math.min(100,Math.round(o.confirmados/c.cap*100)),fim=inicio(d,c.fim)<hoje;
+  return `<button class="li aula-h${o.cancelada||fim?' off':''}" data-o="${c.id}|${d}"><div><b><span class="mono">${hm(c.ini)}</span> ${esc(c.nome)} <span class="nv">${c.nivel}</span></b><small>${esc(c.instrutor||'')}${c.quadra?' · '+esc(c.quadra):''}${o.cancelada?' · cancelada':fim?' · encerrada':''}</small></div><span class="sp"></span><span class="ocup"><span class="bar"><i style="width:${o.cancelada?0:pct}%" class="${pct>=100?'full':''}"></i></span><span class="mono">${o.cancelada?'–':o.confirmados+'/'+c.cap}${o.espera?` <em>+${o.espera}</em>`:''}</span></span></button>`}).join('')||'<p class="mu">Nenhuma aula hoje.</p>';
+ const pendH=pend.length?pend.slice(0,8).map(p=>`<div class="li"><div><b>${esc(p.profiles?.nome||'Ex-aluno')}</b><small>${money(p.valor)}</small></div><span class="sp"></span><button class="g" data-p="${p.id}|${p.status}">Marcar pago</button></div>`).join('')+(pend.length>8?`<button class="g" data-t="fin">Ver todas (${pend.length})</button>`:''):`<p class="mu">${payMes.length?'Tudo pago este mês. 🎉':'As cobranças deste mês ainda não foram geradas.'}</p>${payMes.length?'':'<button class="g" data-t="fin">Ir ao Financeiro</button>'}`;
+ const atencao=[...abertos().map(x=>`<div class="li"><div><b>🔒 Pedido de exclusão (LGPD)</b><small>${esc(x.nome)} · atender em até 15 dias</small></div><span class="sp"></span><button class="g" data-al="${x.user_id}">Abrir</button></div>`),
+  ...faltosos.map(x=>`<div class="li"><div><b>${esc(x.a.nome)} <span class="nv">${x.a.nivel}</span></b><small>faltou ${x.f} de ${x.t} aulas nos últimos 30 dias</small></div><span class="sp"></span><span class="tag mid">${x.f} faltas</span><button class="g" data-al="${x.a.id}">Abrir</button></div>`),
+  ...(venc.length?[`<div class="li"><div><b>⏳ ${venc.length} crédito${venc.length>1?'s':''} vencendo em até 5 dias</b><small>${[...new Set(venc.map(c=>alunos.find(a=>a.id===c.user_id)?.nome).filter(Boolean))].map(esc).join(', ')}</small></div></div>`]:[]),
+  ...(pri.length?[`<div class="li"><div><b>🔑 ${pri.length} aluno${pri.length>1?'s':''} ainda sem o 1º acesso</b><small>${pri.slice(0,6).map(a=>esc(a.nome)).join(', ')}${pri.length>6?'…':''}</small></div><span class="sp"></span><button class="g" data-t="alunos">Ver alunos</button></div>`]:[])].join('')||'<p class="mu">Nada pedindo atenção agora. 👌</p>';
+ return `<div class="row"><h2>${['Bom dia','Boa tarde','Boa noite'][hoje.getHours()<12?0:hoje.getHours()<18?1:2]}, ${esc(P.nome.split(' ')[0])}</h2><span class="sp"></span><span class="mu">${DIAS[hoje.getDay()]}, ${br(d)}</span></div>${tiles}
+ <div class="cols"><section><h3>Aulas de hoje</h3>${aulasH}</section><section><h3>Precisa de atenção</h3>${atencao}<h3>Mensalidades pendentes</h3>${pendH}</section></div>`;
+}
 
 // ---------- Grade ----------
 function grade(){
@@ -103,7 +132,7 @@ async function alunoModal(){
 }
 function conviteModal(){
  const{nome,email,tel}=modal,link=new URL('aluno.html',location.href).href;
- const txt=`Olá, ${nome.split(' ')[0]}! Seu acesso às aulas de Beach Tennis:\n${link}\n\nE-mail: ${email}\nSenha inicial: 123456\n\nNo primeiro acesso você cria a sua própria senha.`;
+ const txt=`Olá, ${nome.split(' ')[0]}! Seu acesso às aulas${MARCA?' – '+MARCA:' de Beach Tennis'}:\n${link}\n\nE-mail: ${email}\nSenha inicial: 123456\n\nNo primeiro acesso você cria a sua própria senha.`;
  const fone=(tel||'').replace(/\D/g,''),wa=fone?`https://wa.me/${fone.length<=11?'55'+fone:fone}?text=${encodeURIComponent(txt)}`:'';
  $('#m').innerHTML=`<div class="ov" data-ov><div class="md"><div class="row"><h2>Acesso do aluno</h2><span class="sp"></span><button class="g" data-close>Fechar</button></div><p class="mu">Envie esta mensagem para ${esc(nome)}:</p><pre class="convite" id="cvtxt">${esc(txt)}</pre><div class="row">${wa?`<a class="b btn" href="${esc(wa)}" target="_blank" rel="noopener">Enviar no WhatsApp</a>`:''}<button class="g" data-copy="1">Copiar mensagem</button></div>${location.protocol==='file:'?'<p class="hint">O link só vai funcionar para o aluno depois que o app for publicado na internet.</p>':''}</div></div>`;
 }
@@ -130,7 +159,7 @@ function ajustes(){
 }
 
 function draw(){
- $('#app').innerHTML=`<header><span class="brand"><i></i>Gestão de Aulas</span>${[['grade','Grade'],['alunos',`Alunos${abertos().length?' •':''}`],['fin','Financeiro'],['avisos','Avisos'],['aj','Ajustes']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}<button class="tab" onclick="sair()">Sair</button></header><main>${tab==='grade'?grade():tab==='alunos'?alunosV():tab==='fin'?fin():tab==='avisos'?avs():ajustes()}<p class="legal foot">${LINKS_LEGAIS}</p></main>`;
+ $('#app').innerHTML=`<header>${marcaHTML('Gestão')}<nav class="tabs">${[['painel','Painel'],['grade','Grade'],['alunos',`Alunos${abertos().length?' •':''}`],['fin','Financeiro'],['avisos','Avisos'],['aj','Ajustes']].map(([k,t])=>`<button class="tab ${tab===k?'on':''}" data-t="${k}">${t}</button>`).join('')}<button class="tab" onclick="sair()">Sair</button></nav></header><main>${tab==='painel'?painel():tab==='grade'?grade():tab==='alunos'?alunosV():tab==='fin'?fin():tab==='avisos'?avs():ajustes()}<p class="legal foot">${LINKS_LEGAIS}</p></main>`;
 }
 
 const run=async(p,ok)=>{const{data,error}=await p;if(error){toast(error.message);return null}if(ok)toast(typeof ok==='function'?ok(data):ok);return data??true};

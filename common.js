@@ -16,6 +16,12 @@ const traduz=m=>({'Invalid login credentials':'E-mail ou senha incorretos.','Use
 const senhaFraca=s=>s.length<SENHA_MIN?`A senha precisa ter pelo menos ${SENHA_MIN} caracteres.`:/^\d+$/.test(s)||/^(.)\1+$/.test(s)||['12345678','123456789','senha123','password','qwerty123'].includes(s.toLowerCase())?'Essa senha é fácil demais de adivinhar. Misture letras e números.':'';
 const aceiteHTML=`<label class="chk aceite"><input type="checkbox" name="aceite" required> <span>Li e aceito os ${LINKS_LEGAIS}.</span></label>`;
 
+// ---------- Marca da escola ----------
+const ESC=window.CFG?.ESCOLA||{};
+const MARCA=(ESC.marca||ESC.nome||'').trim();
+(()=>{const c=(ESC.cor||'').trim();if(/^#[0-9a-f]{6}$/i.test(c)){const r=document.documentElement.style,[R,G,B]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16));r.setProperty('--ac',c);r.setProperty('--acg',`rgba(${R},${G},${B},.14)`)}})();
+const marcaHTML=sub=>`<span class="brand">${ESC.logo?`<img src="${esc(ESC.logo)}" alt="">`:'<i></i>'}<span class="bn">${esc(MARCA||sub)}${MARCA?`<small>${esc(sub)}</small>`:''}</span></span>`;
+
 // Aviso de cookies/armazenamento (só armazenamento essencial: nenhum cookie de rastreamento).
 function avisoCookies(){
  if(localStorage.getItem('aviso_cookies')===TERMOS_VERSAO)return;
@@ -28,7 +34,7 @@ document.addEventListener('DOMContentLoaded',avisoCookies);
 
 function authView(app,signup,done){
  let cad=false;
- const draw=()=>{app.innerHTML=`<form class="auth"><span class="kicker">${cad?'Novo aluno':'Beach Tennis'}</span><h1>${cad?'Criar conta':'Entrar'}</h1>${cad?'<input name="nome" placeholder="Nome completo" required autocomplete="name"><input name="tel" placeholder="WhatsApp" autocomplete="tel">':''}<input name="email" type="email" placeholder="E-mail" required autocomplete="email"><input name="senha" type="password" placeholder="${cad?`Senha (mínimo ${SENHA_MIN} caracteres)`:'Senha'}" ${cad?`minlength="${SENHA_MIN}"`:''} required autocomplete="${cad?'new-password':'current-password'}">${cad?aceiteHTML:''}<p class="err" id="err"></p><button class="b">${cad?'Criar conta':'Entrar'}</button>${!cad&&signup?'<p class="hint">Primeiro acesso? Entre com o e-mail cadastrado na escola e a senha inicial que você recebeu. Esqueceu a senha? Peça à escola para redefinir.</p>':''}${signup?`<button type="button" class="g" id="alt">${cad?'Já tenho conta':'Criar conta de aluno'}</button>`:''}<p class="legal">${LINKS_LEGAIS}</p></form>`;
+ const draw=()=>{app.innerHTML=`<form class="auth">${ESC.logo?`<img class="auth-logo" src="${esc(ESC.logo)}" alt="">`:'<i class="auth-ball"></i>'}<span class="kicker">${cad?'Novo aluno':esc(MARCA||'Beach Tennis')}</span><h1>${cad?'Criar conta':'Entrar'}</h1>${cad?'<input name="nome" placeholder="Nome completo" required autocomplete="name"><input name="tel" placeholder="WhatsApp" autocomplete="tel">':''}<input name="email" type="email" placeholder="E-mail" required autocomplete="email"><input name="senha" type="password" placeholder="${cad?`Senha (mínimo ${SENHA_MIN} caracteres)`:'Senha'}" ${cad?`minlength="${SENHA_MIN}"`:''} required autocomplete="${cad?'new-password':'current-password'}">${cad?aceiteHTML:''}<p class="err" id="err"></p><button class="b">${cad?'Criar conta':'Entrar'}</button>${!cad&&signup?'<p class="hint">Primeiro acesso? Entre com o e-mail cadastrado na escola e a senha inicial que você recebeu. Esqueceu a senha? Peça à escola para redefinir.</p>':''}${signup?`<button type="button" class="g" id="alt">${cad?'Já tenho conta':'Criar conta de aluno'}</button>`:''}<p class="legal">${LINKS_LEGAIS}</p></form>`;
   if($('#alt'))$('#alt').onclick=()=>{cad=!cad;draw()};
   $('form').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target)),btn=e.target.querySelector('.b');
    if(cad){const w=senhaFraca(f.senha);if(w)return $('#err').textContent=w}
@@ -76,3 +82,53 @@ const ORIGENS={desmarcou:'aula desmarcada',aula_cancelada:'aula cancelada',gesto
 const diasAte=s=>Math.round((pd(s)-pd(iso(new Date())))/864e5);
 const media=it=>it.length?(it.reduce((s,i)=>s+i.nota,0)/it.length).toLocaleString('pt-BR',{maximumFractionDigits:1}):'–';
 const porHab=(its,habs)=>{const k=i=>{const h=habs.find(x=>x.id===i.habilidade_id);return h?(h.categoria==='Golpes'?0:1)*1e4+h.ordem:9e9};return [...its].sort((a,b)=>k(a)-k(b))};
+
+
+// ---------- Gráficos (SVG próprio, sem bibliotecas externas) ----------
+// Radar: eixos = itens avaliados; séries = avaliação atual (cor de destaque) e anterior (cinza, contexto).
+function radar(eixos,atual,anterior){
+ const n=eixos.length;if(n<3)return '';
+ const W=420,H=320,cx=W/2,cy=H/2+2,R=100,pt=(i,v)=>{const a=-Math.PI/2+i*2*Math.PI/n;return[cx+Math.cos(a)*R*v/5,cy+Math.sin(a)*R*v/5]};
+ const poly=vs=>vs.map((v,i)=>pt(i,v||0).map(x=>x.toFixed(1)).join(',')).join(' ');
+ let g='';
+ for(let k=1;k<=5;k++)g+=`<polygon points="${poly(Array(n).fill(k))}" class="rg${k===5?' out':''}"/>`;
+ for(let i=0;i<n;i++){const[x,y]=pt(i,5),[lx,ly]=pt(i,6.1),anc=Math.abs(lx-cx)<8?'middle':lx>cx?'start':'end';
+  g+=`<line x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" class="rg"/><text x="${lx.toFixed(1)}" y="${(ly+4).toFixed(1)}" text-anchor="${anc}" class="rl">${quebra(eixos[i]).map((t,j,a)=>`<tspan x="${lx.toFixed(1)}" dy="${j?13:-(a.length-1)*6.5}">${esc(t)}</tspan>`).join('')}</text>`}
+ if(anterior)g+=`<polygon points="${poly(anterior)}" class="ra"/>`;
+ g+=`<polygon points="${poly(atual)}" class="rc"/>`;
+ atual.forEach((v,i)=>{if(!v)return;const[x,y]=pt(i,v),a=anterior?.[i];g+=`<g class="rh"><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="10" class="hit"/><circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="4" class="rp"/><title>${esc(eixos[i])}: ${v} de 5${a?` (antes: ${a})`:''}</title></g>`});
+ return `<svg viewBox="0 0 ${W} ${H}" class="radar" role="img" aria-label="Gráfico de radar das notas">${g}</svg>`;
+}
+const quebra=t=>{if(t.length<=14)return[t];const ws=t.split(' ');let best=[t],m=1e9;for(let i=1;i<ws.length;i++){const a=ws.slice(0,i).join(' '),b=ws.slice(i).join(' '),d=Math.max(a.length,b.length);if(d<m){m=d;best=[a,b]}}return best};
+// Linha da média geral ao longo das avaliações.
+function linha(pts){
+ if(pts.length<2)return '';
+ const W=340,H=150,l=28,r=14,t=16,b=28,x=i=>l+i*(W-l-r)/(pts.length-1),y=v=>t+(5-v)*(H-t-b)/4;
+ let g='';for(let k=1;k<=5;k++)g+=`<line x1="${l}" x2="${W-r}" y1="${y(k)}" y2="${y(k)}" class="rg"/><text x="${l-8}" y="${y(k)+4}" text-anchor="end" class="rl">${k}</text>`;
+ g+=`<polyline points="${pts.map((p,i)=>x(i).toFixed(1)+','+y(p.v).toFixed(1)).join(' ')}" class="ln"/>`;
+ const step=Math.ceil(pts.length/6);
+ pts.forEach((p,i)=>{g+=`<g class="rh"><circle cx="${x(i)}" cy="${y(p.v)}" r="12" class="hit"/><circle cx="${x(i)}" cy="${y(p.v)}" r="4.5" class="rp"/><title>${p.d}: média ${p.v.toLocaleString('pt-BR',{maximumFractionDigits:1})}</title></g>`;
+  if(i%step===0||i===pts.length-1)g+=`<text x="${x(i)}" y="${H-8}" text-anchor="middle" class="rl">${p.d}</text>`});
+ const u=pts[pts.length-1];g+=`<text x="${x(pts.length-1)}" y="${y(u.v)-10}" text-anchor="end" class="rv">${u.v.toLocaleString('pt-BR',{maximumFractionDigits:1})}</text>`;
+ return `<svg viewBox="0 0 ${W} ${H}" class="linha" role="img" aria-label="Evolução da média geral">${g}</svg>`;
+}
+const mediaN=it=>it.length?it.reduce((s,i)=>s+i.nota,0)/it.length:0;
+
+// ---------- Conquistas ----------
+// pas: aulas passadas (confirmadas, não canceladas), da mais recente para a mais antiga.
+function sequencia(pas){let n=0;for(const m of pas){if(m.presente===true)n++;else if(m.presente===false)break}return n}
+function conquistas(pas,avals){
+ const pres=pas.filter(m=>m.presente).length,seq=sequencia(pas),[u,a]=avals,top=u?.avaliacao_itens.some(i=>i.nota===5);
+ let melhor=0;for(let i=0;i<avals.length-1;i++)melhor=Math.max(melhor,mediaN(avals[i].avaliacao_itens)-mediaN(avals[i+1].avaliacao_itens));
+ return [
+  {ic:'🎾',t:'Primeira aula',d:'Fez a primeira aula',ok:pres>=1},
+  {ic:'🔟',t:'10 aulas',d:'Presente em 10 aulas',ok:pres>=10,p:[pres,10]},
+  {ic:'🏖️',t:'25 aulas',d:'Presente em 25 aulas',ok:pres>=25,p:[pres,25]},
+  {ic:'🏆',t:'50 aulas',d:'Presente em 50 aulas',ok:pres>=50,p:[pres,50]},
+  {ic:'🔥',t:'Sequência de 5',d:'5 aulas seguidas sem faltar',ok:seq>=5,p:[seq,5]},
+  {ic:'⚡',t:'Sequência de 10',d:'10 aulas seguidas sem faltar',ok:seq>=10,p:[seq,10]},
+  {ic:'📋',t:'Primeira avaliação',d:'Recebeu a primeira avaliação do professor',ok:avals.length>=1},
+  {ic:'📈',t:'Evoluiu',d:'Média subiu de uma avaliação para outra',ok:melhor>0},
+  {ic:'⭐',t:'Nota máxima',d:'Tirou 5 em algum golpe ou tática',ok:!!top}];
+}
+const conqHTML=cs=>`<div class="conq">${cs.map(c=>`<div class="cq${c.ok?' ok':''}" title="${esc(c.d)}"><span class="ci">${c.ic}</span><b>${c.t}</b><small>${c.ok?'conquistada':c.p?`${Math.min(c.p[0],c.p[1])} de ${c.p[1]}`:esc(c.d)}</small></div>`).join('')}</div>`;
