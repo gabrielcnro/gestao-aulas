@@ -89,6 +89,8 @@ create table if not exists public.creditos (
   created_at timestamptz not null default now()
 );
 create index if not exists creditos_user_idx on public.creditos (user_id, expira_em);
+-- crédito perdido (reposição desmarcada fora do prazo): nunca volta a ficar disponível
+alter table public.creditos add column if not exists perdido_em timestamptz;
 
 -- Configurações do gestor (uma linha só).
 create table if not exists public.ajustes (
@@ -277,7 +279,7 @@ $$;
 -- Crédito disponível: não venceu e não está em uso (uma espera que nunca virou vaga devolve o crédito).
 create or replace function public.credito_livre(c public.creditos) returns boolean
 language sql stable security definer set search_path = public as $$
-  select c.expira_em >= agora_local()::date and (c.usado_booking is null or exists (
+  select c.perdido_em is null and c.expira_em >= agora_local()::date and (c.usado_booking is null or exists (
     select 1 from bookings b where b.id = c.usado_booking and b.status = 'espera' and b.aula_date < agora_local()::date));
 $$;
 
@@ -442,7 +444,11 @@ begin
     if cur.tipo = 'experimental' then update profiles set experimental_usada = false where id = u; end if;
     return 'saiu_espera';
   end if;
-  if not no_prazo then return 'sem_credito'; end if;
+  if not no_prazo then
+    -- fora do prazo a reposição perde o crédito de vez (mesmo que a aula seja marcada e desmarcada de novo)
+    if cur.tipo = 'reposicao' then update creditos set perdido_em = now() where usado_booking = bid and perdido_em is null; end if;
+    return 'sem_credito';
+  end if;
   if cur.tipo = 'reposicao' then
     update creditos set usado_booking = null where usado_booking = bid;
     return 'credito_devolvido';
